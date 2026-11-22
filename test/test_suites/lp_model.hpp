@@ -929,14 +929,20 @@ TYPED_TEST_P(LpModelTest, model_changes_invalidate_results) {
             expect_invalidated_by("set_basis", [](M & m, V, V, C) {
                 m.set_basis(m.get_basis());
             });
-        if constexpr(has_mip_start<M>)
-            // CPLEX takes a MIP start on a model with integer variables only
-            expect_invalidated_by("add_mip_start", [](M & m, V x, V y, C) {
+        if constexpr(has_mip_start<M>) {
+            const bool mip_start_available = this->release_has([](M & m) {
                 auto i = m.add_integer_variable({.upper_bound = 1});
-                m.solve();
-                ASSERT_NO_THROW((void)m.get_solution_value());
-                m.add_mip_start({{x, 3.0}, {y, 1.0}, {i, 1.0}});
+                m.add_mip_start({{i, 1.0}});
             });
+            // CPLEX takes a MIP start on a model with integer variables only
+            if(mip_start_available)
+                expect_invalidated_by("add_mip_start", [](M & m, V x, V y, C) {
+                    auto i = m.add_integer_variable({.upper_bound = 1});
+                    m.solve();
+                    ASSERT_NO_THROW((void)m.get_solution_value());
+                    m.add_mip_start({{x, 3.0}, {y, 1.0}, {i, 1.0}});
+                });
+        }
         if constexpr(milp_model<M>) {
             expect_invalidated_by("add_integer_variable", [](M & m, V, V, C) {
                 m.add_integer_variable();

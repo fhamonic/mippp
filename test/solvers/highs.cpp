@@ -323,6 +323,35 @@ TEST_F(highs_lp_test, set_basis_writes_unlisted_tags_as_bare_nonbasic) {
     ASSERT_NEAR(b.get_solution_value(), a.get_solution_value(),
                 lp_basis_cases::tolerance(a.get_solution_value()));
 }
+// solve() does not run HiGHS once every column is removed, so HiGHS holds no
+// solution to read, and Highs_getSolution fails from 1.16.
+template <typename Model>
+void expect_zero_results_without_columns(Model model) {
+    using namespace operators;
+    auto x = model.add_variable({.obj_coef = 1, .upper_bound = 3});
+    auto c = model.add_constraint(x <= 2);
+    model.set_maximization();
+    model.solve();
+    model.remove_variable(x);
+    model.solve();
+    EXPECT_NO_THROW((void)model.get_solution());
+    if constexpr(has_dual_solution<Model>) {
+        EXPECT_EQ(model.get_dual_solution()[c], 0.0);
+    }
+    if constexpr(has_reduced_costs<Model>) {
+        EXPECT_NO_THROW((void)model.get_reduced_costs());
+    }
+}
+TEST_F(highs_lp_test, results_without_columns_are_zero) {
+    expect_zero_results_without_columns(new_model());
+}
+TEST_F(highs_milp_test, results_without_columns_are_zero) {
+    expect_zero_results_without_columns(new_model());
+}
+TEST_F(highs_qp_test, results_without_columns_are_zero) {
+    expect_zero_results_without_columns(new_model());
+}
+
 TEST_F(highs_lp_test, time_limit_bounds_each_solve) {
     check_time_limit_bounds_each_solve<highs_lp_test>(new_model());
 }

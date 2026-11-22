@@ -352,12 +352,12 @@ public:
     static constexpr solver_version native_iis_release{1, 14};
     // the releases driven through the full suite, see solver_version_range
     static constexpr std::array validated_versions = {
-        solver_version_range{{1, 14}, {1, 16}}};
+        solver_version_range{{1, 14}, {1, 17}}};
     // also build and solve: below native_iis_release compute_iis() throws
     // feature_unavailable_error, and add_mip_start() too without
     // Highs_setSparseSolution (1.7)
     static constexpr std::array supported_versions = {
-        solver_version_range{{1, 7, 2}, {1, 16}}};
+        solver_version_range{{1, 7, 2}, {1, 17}}};
     static_assert(std::ranges::all_of(validated_versions,
                                       [](const solver_version_range & r) {
                                           return native_iis_release <= r.from;

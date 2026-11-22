@@ -187,6 +187,7 @@ private:
             status::iteration_limit,
             status::solution_limit,
             status::failed,
+            status::out_of_memory,
             status::interrupted>;
 
     status_variant _status = status::unknown{};
@@ -207,7 +208,9 @@ private:
         check(Highs->getIntInfoValue(model, "primal_solution_status", &psolstatus));
         const bool has_sol = (psolstatus == kHighsSolutionStatusFeasible);
         switch (status_) { 
+            case _model_status_highs_interrupt:
             case kHighsModelStatusInterrupt:      return interrupted{has_sol};
+            case _model_status_memory_limit:   return out_of_memory{has_sol};
             case kHighsModelStatusLoadError:
             case kHighsModelStatusModelError:
             case kHighsModelStatusPresolveError:
@@ -256,8 +259,7 @@ public:
         _require_valid_results();
         auto num_vars = num_variables();
         auto solution = std::make_unique_for_overwrite<double[]>(num_vars);
-        check(Highs->getSolution(model, solution.get(), nullptr, nullptr,
-                                 nullptr));
+        _get_solution(solution.get(), nullptr, nullptr, nullptr);
         return variable_mapping(
             [native_id = _frozen_native_id(),
              solution = std::move(solution)](const variable & v) {

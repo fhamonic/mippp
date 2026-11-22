@@ -8,7 +8,7 @@ Each backend lives in `mippp/solvers/<name>/all.hpp` and provides an api class p
 
 | Solver | Header (`mippp/solvers/…`) | API class | Model classes | Fully supported | Partially supported (what throws) |
 | --- | --- | --- | --- | --- | --- |
-| [HiGHS](https://highs.dev) | `highs/all.hpp` | `highs_api` | `highs_lp`, `highs_milp`, `highs_qp` | 1.14 – 1.15 | 1.7.2 – 1.13 (`compute_iis()`; on 1.7, `add_mip_start()`) |
+| [HiGHS](https://highs.dev) | `highs/all.hpp` | `highs_api` | `highs_lp`, `highs_milp`, `highs_qp` | 1.14 – 1.16 | 1.7.2 – 1.13 (`compute_iis()`; on 1.7, `add_mip_start()`) |
 | [Gurobi](https://www.gurobi.com) | `gurobi/all.hpp` | `gurobi_api` | `gurobi_lp`, `gurobi_milp` | 10 – 13 | — |
 | [CPLEX](https://www.ibm.com/products/ilog-cplex-optimization-studio) | `cplex/all.hpp` | `cplex_api` | `cplex_lp`, `cplex_milp` | 22.1.0 – 22.2.0 | — |
 | [FICO Xpress](https://www.fico.com/en/products/fico-xpress-optimization) | `xpress/all.hpp` | `xpress_api` | `xpress_lp`, `xpress_milp` | 45.1 – 47.1 (local runs) | — |
@@ -49,7 +49,7 @@ A binding is one implementation that adapts at runtime to a range of solver rele
 
 - `gurobi_api::library_names` — the library names `gurobi_api::load()` searches for, newest first (`libgurobi130.so`, `libgurobi120.so`, …);
 - `gurobi_api::validated_versions` — the releases it supports fully, where every test of the suite passes. The ranges are half-open (`{{10}, {14}}` is every 10.x.y up to 13.x.y), and each rests on a row of the [compatibility matrix](compatibility.md) or, for the solvers the matrix cannot obtain or license, a maintainer's run recorded in that page's notes;
-- `supported_versions`, which only `highs_api` declares for now — a wider list, the releases it supports at all, fully or partially. On a release in `supported_versions` but not in `validated_versions`, models build and solve as on a fully supported one, and the members that release lacks throw `mippp::feature_unavailable_error` when called. The model stays usable afterwards. `highs_api` declares `validated_versions = {{1, 14}, {1, 16}}` and `supported_versions = {{1, 7, 2}, {1, 16}}`: HiGHS is supported fully from 1.14 to 1.15 and partially from 1.7.2 to 1.13, where the member that throws is `compute_iis()` of `highs_lp` and `highs_qp`, see [Native IIS on HiGHS](#limitation-highs-iis), and on 1.7 also `add_mip_start()` of `highs_milp`, whose entry point that release does not export. A backend that declares no `supported_versions` supports exactly its `validated_versions`.
+- `supported_versions`, which only `highs_api` declares for now — a wider list, the releases it supports at all, fully or partially. On a release in `supported_versions` but not in `validated_versions`, models build and solve as on a fully supported one, and the members that release lacks throw `mippp::feature_unavailable_error` when called. The model stays usable afterwards. `highs_api` declares `validated_versions = {{1, 14}, {1, 17}}` and `supported_versions = {{1, 7, 2}, {1, 17}}`: HiGHS is supported fully from 1.14 to 1.16 and partially from 1.7.2 to 1.13, where the member that throws is `compute_iis()` of `highs_lp` and `highs_qp`, see [Native IIS on HiGHS](#limitation-highs-iis), and on 1.7 also `add_mip_start()` of `highs_milp`, whose entry point that release does not export. A backend that declares no `supported_versions` supports exactly its `validated_versions`.
 
 Once a library is loaded, the backend reads the release it reports and classifies it:
 

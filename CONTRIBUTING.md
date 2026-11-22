@@ -332,7 +332,7 @@ half-open release ranges it has been driven through the full suite on —
 supports partially (see
 [supporting a release partially](#supporting-a-release-partially)). A backend
 without `supported_versions` supports exactly its validated releases; only HiGHS
-declares one today, `{{1, 7, 2}, {1, 16}}` around a validated `{{1, 14}, {1, 16}}`.
+declares one today, `{{1, 7, 2}, {1, 17}}` around a validated `{{1, 14}, {1, 17}}`.
 [misc/tools/compat_matrix.py](misc/tools/compat_matrix.py) is the evidence behind those
 ranges: it downloads published libraries, points each one at the test binary
 through `MIPPP_<key>_LIBRARY`, and renders

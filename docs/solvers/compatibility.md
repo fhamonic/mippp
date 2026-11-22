@@ -139,21 +139,22 @@ Implementation `impl/v1`, library from `highs` (conda).
 
 | version | library | result | notes |
 | --- | --- | --- | --- |
-| `1.15.1` | `libhighs.so.1.15.1` | ✅ 554/592 | 38 skipped |
-| `1.14.0` | `libhighs.so.1.14.0` | ✅ 554/592 | 38 skipped |
-| `1.13.1` | `libhighs.so.1.13.1` | ☑️ 507/592 | lacks: compute_iis() needs HiGHS 1.14 or later (48 tests); 37 more skipped |
-| `1.13.0` | `libhighs.so.1.13.0` | ☑️ 507/592 | lacks: compute_iis() needs HiGHS 1.14 or later (48 tests); 37 more skipped |
-| `1.12.0` | `libhighs.so.1.12.0` | ☑️ 507/592 | lacks: compute_iis() needs HiGHS 1.14 or later (48 tests); 37 more skipped |
-| `1.11.0` | `libhighs.so.1.11.0` | ☑️ 507/592 | lacks: compute_iis() needs HiGHS 1.14 or later (48 tests); 37 more skipped |
-| `1.10.0` | `libhighs.so.1.10.0` | ☑️ 507/592 | lacks: compute_iis() needs HiGHS 1.14 or later (48 tests); 37 more skipped |
-| `1.9.0` | `libhighs.so.1.9.0` | ☑️ 507/592 | lacks: compute_iis() needs HiGHS 1.14 or later (48 tests); 37 more skipped |
-| `1.8.1` | `libhighs.so.1.8.1` | ☑️ 507/592 | lacks: compute_iis() needs HiGHS 1.14 or later (48 tests); 37 more skipped |
-| `1.7.2` | `libhighs.so.1.7.2` | ☑️ 506/592 | lacks: compute_iis() needs HiGHS 1.14 or later / add_mip_start() needs Highs_setSparseSolution (49 tests); 37 more skipped |
-| `1.7.1` | `libhighs.so.1.7.1` | ❌ 505/592 | unclaimed; lacks: compute_iis() needs HiGHS 1.14 or later / add_mip_start() needs Highs_setSparseSolution (49 tests); 37 more skipped |
-| `1.7.0` | `libhighs.so.1.7.0` | ❌ 502/592 | failing: HiGHS_api.loaded_release_is_a_supported_one, HiGHS_qp/IterationLimitTest/0.set_get_iteration_limit, HiGHS_qp/IterationLimitTest/0.unlimited_by_default; lacks: compute_iis() needs HiGHS 1.14 or later / add_mip_start() needs Highs_setSparseSolution (49 tests); 37 more skipped |
-| `1.6.0` | `libhighs.so.1.6.0` | ❌ 502/592 | failing: HiGHS_api.loaded_release_is_a_supported_one, HiGHS_qp/IterationLimitTest/0.set_get_iteration_limit, HiGHS_qp/IterationLimitTest/0.unlimited_by_default; lacks: compute_iis() needs HiGHS 1.14 or later / add_mip_start() needs Highs_setSparseSolution (49 tests); 37 more skipped |
-| `1.5.4` | `libhighs.so.1.5.3` | ❌ 502/592 | failing: HiGHS_api.loaded_release_is_a_supported_one, HiGHS_qp/IterationLimitTest/0.set_get_iteration_limit, HiGHS_qp/IterationLimitTest/0.unlimited_by_default; lacks: compute_iis() needs HiGHS 1.14 or later / add_mip_start() needs Highs_setSparseSolution (49 tests); 37 more skipped |
-| `1.5.3` | `libhighs.so.1.5.3` | ❌ will not load (3 symbols missing) | missing: Highs_getIis, Highs_setSparseSolution, Highs_zeroAllClocks |
+| `1.16.0` | `libhighs.so.1.16.0` | ✅ 704/748 | 44 skipped |
+| `1.15.1` | `libhighs.so.1.15.1` | ✅ 704/748 | 44 skipped |
+| `1.14.0` | `libhighs.so.1.14.0` | ✅ 704/748 | 44 skipped |
+| `1.13.1` | `libhighs.so.1.13.1` | ☑️ 652/748 | lacks: compute_iis() needs HiGHS 1.14 or later (53 tests); 43 more skipped |
+| `1.13.0` | `libhighs.so.1.13.0` | ☑️ 652/748 | lacks: compute_iis() needs HiGHS 1.14 or later (53 tests); 43 more skipped |
+| `1.12.0` | `libhighs.so.1.12.0` | ☑️ 652/748 | lacks: compute_iis() needs HiGHS 1.14 or later (53 tests); 43 more skipped |
+| `1.11.0` | `libhighs.so.1.11.0` | ☑️ 652/748 | lacks: compute_iis() needs HiGHS 1.14 or later (53 tests); 43 more skipped |
+| `1.10.0` | `libhighs.so.1.10.0` | ☑️ 652/748 | lacks: compute_iis() needs HiGHS 1.14 or later (53 tests); 43 more skipped |
+| `1.9.0` | `libhighs.so.1.9.0` | ☑️ 652/748 | lacks: compute_iis() needs HiGHS 1.14 or later (53 tests); 43 more skipped |
+| `1.8.1` | `libhighs.so.1.8.1` | ☑️ 652/748 | lacks: compute_iis() needs HiGHS 1.14 or later (53 tests); 43 more skipped |
+| `1.7.2` | `libhighs.so.1.7.2` | ☑️ 651/748 | lacks: compute_iis() needs HiGHS 1.14 or later / add_mip_start() needs Highs_setSparseSolution (54 tests); 43 more skipped |
+| `1.7.1` | `libhighs.so.1.7.1` | ❌ 650/748 | unclaimed; lacks: compute_iis() needs HiGHS 1.14 or later / add_mip_start() needs Highs_setSparseSolution (54 tests); 43 more skipped |
+| `1.7.0` | `libhighs.so.1.7.0` | ❌ will not load (3 symbols missing) | missing: Highs_getCallbackDataOutItem, Highs_getIis, Highs_setSparseSolution |
+| `1.6.0` | `libhighs.so.1.6.0` | ❌ will not load (3 symbols missing) | missing: Highs_getCallbackDataOutItem, Highs_getIis, Highs_setSparseSolution |
+| `1.5.4` | `libhighs.so.1.5.3` | ❌ will not load (6 symbols missing) | missing: Highs_getCallbackDataOutItem, Highs_getIis, Highs_setCallback, Highs_setSparseSolution |
+| `1.5.3` | `libhighs.so.1.5.3` | ❌ will not load (7 symbols missing) | missing: Highs_getCallbackDataOutItem, Highs_getIis, Highs_setCallback, Highs_setSparseSolution |
 
 ## MOSEK
 

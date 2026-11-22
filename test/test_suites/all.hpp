@@ -170,6 +170,24 @@ struct model_test : public ::testing::Test {
             GTEST_SKIP() << release_lacks << e.what();
         }
     }
+    // Whether the loaded release has what `use` calls on a fresh model. A
+    // test of the model core leaves out a change the release lacks instead
+    // of skipping whole, which the compatibility matrix counts against a
+    // partially supported release; on a release claimed in full, the
+    // exception escapes to SkipOnLicenseError, which fails the test.
+    template <typename F>
+    bool release_has(F && use) const {
+        try {
+            auto model = new_model();
+            use(model);
+            return true;
+        } catch(const mippp::feature_unavailable_error &) {
+            if(Api::support_of(api->library_version()) ==
+               mippp::release_support::validated)
+                throw;
+            return false;
+        }
+    }
 };
 
 #include "add_column.hpp"

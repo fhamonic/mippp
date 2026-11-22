@@ -40,6 +40,11 @@ protected:
     void * model;
 
     void check(const int status) { Highs->_check(status); }
+    // model statuses from HiGHS 1.16, which the headers of older releases do
+    // not name: an allocation that failed, and a MIP instance that another
+    // instance of a parallel solve stopped
+    static constexpr HighsInt _model_status_memory_limit = 18,
+                              _model_status_highs_interrupt = 19;
 
     std::vector<index> tmp_begins;
     std::vector<scalar> tmp_lower_bounds;
@@ -199,6 +204,20 @@ public:
 protected:
     std::size_t _num_var_native_ids() {
         return static_cast<std::size_t>(Highs->getNumCol(model));
+    }
+    // solve() does not run HiGHS on a model without columns, so HiGHS then
+    // holds no solution: Highs_getSolution fails from 1.16, and wrote nothing
+    // before it. Every value of such a model is zero.
+    void _get_solution(double * col_value, double * col_dual,
+                       double * row_value, double * row_dual) {
+        if(_num_var_native_ids() == 0) {
+            const std::size_t num_rows = num_constraints();
+            if(row_value != nullptr) std::fill_n(row_value, num_rows, 0.0);
+            if(row_dual != nullptr) std::fill_n(row_dual, num_rows, 0.0);
+            return;
+        }
+        check(Highs->getSolution(model, col_value, col_dual, row_value,
+                                 row_dual));
     }
     int _new_var_native_id() { return static_cast<int>(_num_var_native_ids()); }
 

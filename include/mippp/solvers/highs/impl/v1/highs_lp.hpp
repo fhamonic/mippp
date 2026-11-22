@@ -124,6 +124,7 @@ private:
             status::time_limit,
             status::iteration_limit,
             status::failed,
+            status::out_of_memory,
             status::interrupted>;
 
     status_variant _status = status::unknown{};
@@ -144,7 +145,9 @@ private:
         check(Highs->getIntInfoValue(model, "primal_solution_status", &psolstatus));
         const bool has_sol = (psolstatus == kHighsSolutionStatusFeasible);
         switch (status_) {
+            case _model_status_highs_interrupt:
             case kHighsModelStatusInterrupt:      return interrupted{has_sol};
+            case _model_status_memory_limit:   return out_of_memory{has_sol};
             case kHighsModelStatusLoadError:
             case kHighsModelStatusModelError:
             case kHighsModelStatusPresolveError:
@@ -198,8 +201,7 @@ public:
         _require_valid_results();
         auto num_vars = num_variables();
         auto solution = std::make_unique_for_overwrite<double[]>(num_vars);
-        check(Highs->getSolution(model, solution.get(), nullptr, nullptr,
-                                 nullptr));
+        _get_solution(solution.get(), nullptr, nullptr, nullptr);
         return variable_mapping(
             [native_id = _frozen_native_id(),
              solution = std::move(solution)](const variable & v) {
@@ -210,8 +212,7 @@ public:
         _require_valid_results();
         auto num_constrs = num_constraints();
         auto solution = std::make_unique_for_overwrite<double[]>(num_constrs);
-        check(Highs->getSolution(model, nullptr, nullptr, nullptr,
-                                 solution.get()));
+        _get_solution(nullptr, nullptr, nullptr, solution.get());
         return constraint_mapping(
             [native_id = _frozen_native_row_id(),
              solution = std::move(solution)](const constraint & c) {
@@ -222,8 +223,7 @@ public:
         _require_valid_results();
         auto num_vars = num_variables();
         auto reduced_costs = std::make_unique_for_overwrite<double[]>(num_vars);
-        check(Highs->getSolution(model, nullptr, reduced_costs.get(), nullptr,
-                                 nullptr));
+        _get_solution(nullptr, reduced_costs.get(), nullptr, nullptr);
         return variable_mapping(
             [native_id = _frozen_native_id(),
              reduced_costs = std::move(reduced_costs)](const variable & v) {

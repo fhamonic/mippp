@@ -167,12 +167,17 @@ All notable changes to MIP++ are recorded in this file. The format follows
     (`GLP_INFEAS`) as `infeasible`, and maps each `glp_simplex` error code to
     `limit_reached`, `numerical_failure` or `failed`;
   - GLPK models report crossed bounds or sides as `infeasible`, where they
-    reported `failed`.
+    reported `failed`;
+  - `highs_lp`, `highs_milp` and `highs_qp` report the two model statuses
+    HiGHS 1.16 adds, where they reported `unknown`: `out_of_memory` when an
+    allocation fails, and `interrupted` for a MIP instance that another
+    instance of a parallel solve stopped.
 - **Status variants.** `clp_lp` lists `optimal_infeasible_unscaled`,
   `limit_reached` and `time_limit`; `glpk_lp` lists
   `infeasible_or_unbounded`, `limit_reached`, `time_limit`, `failed` and
   `numerical_failure`; `glpk_milp` lists
-  `infeasible_or_unbounded`. A visitor written as one overload per
+  `infeasible_or_unbounded`; `highs_lp`, `highs_milp` and `highs_qp` list
+  `out_of_memory`. A visitor written as one overload per
   alternative needs overloads for them, or for a tag they derive from.
   `highs_lp` no longer lists `solution_limit`, which none of its solves
   reported, so `is` and `is_a` of `status::solution_limit` on a `highs_lp`
@@ -235,7 +240,7 @@ All notable changes to MIP++ are recorded in this file. The format follows
   `cbc_milp::get_constraint_rhs` throws on one, as `clp_lp`'s does, where it
   returned the upper side. The row-bound getters read such rows.
 - **Supported solver releases.**
-  - HiGHS is validated for 1.14 and 1.15, where it was for 1.8.1 to 1.15,
+  - HiGHS is validated for 1.14 to 1.16, where it was for 1.8.1 to 1.15,
     and supported partially from 1.7.2. On a partially supported release,
     `compute_iis()` throws `mippp::feature_unavailable_error`, and so does
     `add_mip_start()` on a release without `Highs_setSparseSolution`.
@@ -391,6 +396,11 @@ All notable changes to MIP++ are recorded in this file. The format follows
   when iterated after a `remove_variable`.
 - On `cplex_*`, `gurobi_*` and `highs_*`, a handle was issued before the
   native addition, so one that threw left a handle naming no column.
+- On `highs_lp`, `highs_milp` and `highs_qp`, `get_solution()`,
+  `get_dual_solution()` and `get_reduced_costs()` threw `solver_error` with
+  HiGHS 1.16 after the `solve()` of a model without columns, which does not
+  run HiGHS, and returned unwritten values with older releases. They return
+  zeros.
 
 ## [1.0.0] - 2026-09-23
 
