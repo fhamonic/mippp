@@ -375,17 +375,39 @@ jobs:
         run: conan build . -of=build -b=missing "-pr=.github/conan-profiles/msvc17.11_c++23"
 
   windows-msvc1811-build:
-    # The VS 2026 image. Image updates move its VS minor without notice, so
-    # the job name follows it by hand; the profile pins the toolset instead.
-    # Unlike the 17.11 job, no toolset is installed: the 14.51 pin is met by
-    # the image's default MSVC, so once an image update makes 14.52 the
-    # default, configure fails to find 14.51 and the job needs a side-by-side
-    # install step like the one above. The x86.x64 component ID for 14.51 is
-    # undocumented; its ARM64 sibling is
-    # Microsoft.VisualStudio.Component.VC.14.51.ARM64, with no 18.x infix.
+    # The VS 2026 image. Image updates move its VS minor and its default MSVC
+    # without notice, so the profile pins the 14.51 toolset (VS 18.11) and the
+    # job installs it side by side, as the 17.11 job does.
     runs-on: windows-2025
     steps:
       - uses: actions/checkout@v7
+      - name: Install the MSVC 14.51 (VS 18.11) toolset
+        # The image's default MSVC was 14.52 on 2026-11-22. Microsoft documents
+        # no x86.x64 component ID for 14.51: this one follows its ARM64
+        # sibling, Microsoft.VisualStudio.Component.VC.14.51.ARM64, which drops
+        # the 18.0 infix of the 14.50 IDs. A wrong ID fails the props check
+        # below, which lists the toolsets present, instead of the configure.
+        # CMake matches the pin by prefix (14.41 finds 14.41.17.11), hence the
+        # wildcard. Exit code 3010 is success-needs-reboot, not a failure.
+        shell: pwsh
+        run: |
+          $installer = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer"
+          $vs = & "$installer\vswhere.exe" -latest -products * -version "[18.0,19.0)" -property installationPath
+          $build = "$vs\VC\Auxiliary\Build"
+          $props = "$build\14.51*\Microsoft.VCToolsVersion.14.51*.props"
+          if (-not (Test-Path $props)) {
+            $proc = Start-Process -Wait -PassThru -FilePath "$installer\setup.exe" `
+              -ArgumentList ('modify --installPath "' + $vs + '" ' +
+                '--add Microsoft.VisualStudio.Component.VC.14.51.x86.x64 ' +
+                '--quiet --norestart --nocache')
+            if (($proc.ExitCode -ne 0) -and ($proc.ExitCode -ne 3010)) {
+              throw "VS installer exited with $($proc.ExitCode)"
+            }
+          }
+          if (-not (Test-Path $props)) {
+            Get-ChildItem $build -Directory | ForEach-Object { Write-Host $_.Name }
+            throw "no MSVC 14.51 toolset under $build"
+          }
       - name: Install Conan 2.0
         run: pip install conan
       - name: Autodetect a default conan profile
