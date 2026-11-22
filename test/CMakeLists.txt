@@ -147,11 +147,15 @@ endif()
 # root relaxation a dual bound comes from. The HiGHS
 # time_limit_bounds_each_solve tests derive their limit from measured solves,
 # and the GLPK endless integer row bounds a deletion filter run by its budget.
+# The node count test needs 100 nodes before its 30 s limit, which CPLEX, whose
+# deterministic threads wait on one another, misses on an oversubscribed
+# machine (0.1 s alone, over 30 s next to 128 busy threads on 16 cores).
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/mippp_suite_tests.cmake)
 set(MIPPP_SERIAL_TESTS
     "*/TimeLimitTest/*.interrupts_long_solve"
     "*/TimeLimitIncumbentTest/*"
     "*/DualBoundTest/*.a_stop_without_an_incumbent_keeps_a_valid_bound"
+    "*/ProgressCallbackNodeCountTest/*"
     "highs_*_test.time_limit_bounds_each_solve"
     "glpk_milp_test.deletion_filter_returns_on_an_endless_integer_row")
 list(JOIN MIPPP_SERIAL_TESTS ":" MIPPP_SERIAL_TESTS)
