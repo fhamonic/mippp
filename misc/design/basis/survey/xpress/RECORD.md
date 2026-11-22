@@ -9,7 +9,7 @@ Tags: **MEASURED** = a probe run here, **DOCUMENTED** = vendor header/manual (pa
 Manual = `/home/plaiseek/Softwares/solvers/xpressmp/docs/solver/MD/optimizerC.md` (47.01).
 h47 = `/home/plaiseek/Softwares/solvers/xpressmp/include/xprs.h`, h45 = `/home/plaiseek/Softwares/solvers/xpressmp_old/include/xprs.h`.
 
-## Files
+## Files (removed on 2026-11-22, in git history at `6fa228a`)
 
 - `probe.cpp`: the single probe (sections C D E F G H L P, n/m = NULL-array loads on a non-empty model,
   0-4 = zero-dimension models with NULL / dummy arrays).

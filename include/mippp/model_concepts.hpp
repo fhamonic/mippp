@@ -260,7 +260,7 @@ concept has_num_nonzeros = requires(T & model) {
 };
 
 // Every live entity once, in increasing id order, as a snapshot of the call:
-// it lists nothing added later, and still lists a variable removed since,
+// it lists nothing added later, and still lists an entity removed since,
 // whose handle is then dead.
 template <typename T, typename M = T>
 concept has_enumerable_variables =
@@ -624,6 +624,12 @@ template <typename T>
 concept has_remove_variable = requires(T & model, model_variable_t<T> v) {
     { model.remove_variable(v) };
     { model.remove_variables(archetype::range<model_variable_t<T>>()) };
+};
+// linear rows only: indicator and SOS constraints have no handle
+template <typename T>
+concept has_remove_constraint = requires(T & model, model_constraint_t<T> c) {
+    { model.remove_constraint(c) };
+    { model.remove_constraints(archetype::range<model_constraint_t<T>>()) };
 };
 
 ///////////////////////////////////////////////////////////////////////////////

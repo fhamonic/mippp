@@ -65,8 +65,8 @@ public:
     std::vector<variable> variables() {
         return _live_variables(_num_var_native_ids);
     }
-    auto constraints() {
-        return entity_range(constraint(0), _lazy_num_constraints);
+    std::vector<constraint> constraints() {
+        return _live_constraints(_lazy_num_constraints);
     }
     double infinity() const noexcept { return GRB_INFINITY; }
     using remapping_model_base<int, double>::is_infinite;
@@ -123,61 +123,32 @@ public:
 protected:
     void update_gurobi_model() { check(GRB->updatemodel(model)); }
 
-    int _new_var_native_id() {
-        if(_remap_ids) _extend_handle_ids_map(1);
-        return static_cast<int>(_num_var_native_ids++);
-    }
+    int _new_var_native_id() { return static_cast<int>(_num_var_native_ids++); }
 
-    void _lazily_remove_variables() {
-        if(_var_handles_to_delete.empty()) return;
+    // tmp_indices holds the sorted native ids to delete
+    void _delete_columns() {
+        if(tmp_indices.empty()) return;
+        _column_ids.reserve_removal(tmp_indices, _num_var_native_ids);
         update_gurobi_model();
-        tmp_indices.resize(0);
-        for(const variable & var : _var_handles_to_delete)
-            tmp_indices.emplace_back(_native_id(var));
-        std::ranges::sort(tmp_indices);
         check(GRB->delvars(model, static_cast<int>(tmp_indices.size()),
                            tmp_indices.data()));
-
+        // Until an update commits the deletion, Gurobi addresses every
+        // column by its old index, while the setters write through the
+        // renumbered ids at once.
         update_gurobi_model();
-
-        const std::size_t new_num_native_ids =
-            _num_var_native_ids - tmp_indices.size();
-        // Deleting only the tail of the native ids leaves every surviving id
-        // in place: no remap table is needed and _remap_ids stays false.
-        if(_remap_ids ||
-           static_cast<std::size_t>(tmp_indices.front()) < new_num_native_ids) {
-            if(!_remap_ids) {
-                _native_ids_map.resize(_num_var_native_ids);
-                _handle_ids_map.resize(_num_var_native_ids);
-                std::iota(_native_ids_map.begin(), _native_ids_map.end(), 0);
-                std::iota(_handle_ids_map.begin(), _handle_ids_map.end(), 0);
-                _remap_ids = true;
-            }
-
-            std::size_t offset = 0;
-            for(int old_native_id :
-                std::views::iota(0, static_cast<int>(_num_var_native_ids))) {
-                if(offset < tmp_indices.size() &&
-                   old_native_id == tmp_indices[offset]) {
-                    ++offset;
-                    continue;
-                }
-                const int handle_id =
-                    _handle_ids_map[static_cast<std::size_t>(old_native_id)];
-                const int new_native_id =
-                    old_native_id - static_cast<int>(offset);
-                _handle_ids_map[static_cast<std::size_t>(new_native_id)] =
-                    handle_id;
-                _native_ids_map[static_cast<std::size_t>(handle_id)] =
-                    new_native_id;
-            }
-            _shrink_handle_ids_map(_var_handles_to_delete.size());
-            _free_var_handles.insert(_free_var_handles.end(),
-                                     _var_handles_to_delete.cbegin(),
-                                     _var_handles_to_delete.cend());
-        }
-        _num_var_native_ids = new_num_native_ids;
-        _var_handles_to_delete.clear();
+        _column_ids.renumber(tmp_indices, _num_var_native_ids);
+        _num_var_native_ids -= tmp_indices.size();
+    }
+    // the same, for rows
+    void _delete_rows() {
+        if(tmp_indices.empty()) return;
+        _row_ids.reserve_removal(tmp_indices, _lazy_num_constraints);
+        update_gurobi_model();
+        check(GRB->delconstrs(model, static_cast<int>(tmp_indices.size()),
+                              tmp_indices.data()));
+        update_gurobi_model();
+        _row_ids.renumber(tmp_indices, _lazy_num_constraints);
+        _lazy_num_constraints -= tmp_indices.size();
     }
 
 public:
@@ -189,7 +160,7 @@ public:
             throw std::runtime_error(
                 "gurobi_base: _num_var_native_ids differs from gurobi "
                 "one.");
-        return _num_var_native_ids - _var_handles_to_delete.size();
+        return _num_var_native_ids;
     }
     std::size_t num_constraints() {
         int num;
@@ -217,7 +188,7 @@ public:
         return {env, model};
     }
     int native_id(variable v) const noexcept { return _native_id(v); }
-    int native_id(constraint c) const noexcept { return c.id(); }
+    int native_id(constraint c) const noexcept { return _native_id(c); }
 
 public:
     ///////////////////////////////////////////////////////////////////////////
@@ -297,8 +268,9 @@ public:
         return linear_expression_view(
             std::views::transform(
                 std::views::iota(0, static_cast<int>(_num_var_native_ids)),
-                [this, coefs = std::move(coefs)](auto && i) {
-                    return std::make_pair(_var_handle(i), coefs[i]);
+                [handle_of = _frozen_var_handle(),
+                 coefs = std::move(coefs)](auto && i) {
+                    return std::make_pair(handle_of(i), coefs[i]);
                 }),
             get_objective_offset());
     }
@@ -309,13 +281,13 @@ protected:
     inline std::size_t _add_variables(const std::size_t & count,
                                       const variable_params & params,
                                       const char & type) {
-        if(_remap_ids) _extend_handle_ids_map(count);
         const int new_native_ids_begin = static_cast<int>(_num_var_native_ids);
-        const std::size_t handle_ids_begin =
-            _new_var_handle_range(_num_var_native_ids, count);
         check(GRB->addvars(model, static_cast<int>(count), 0, nullptr, nullptr,
                            nullptr, nullptr, nullptr, nullptr, nullptr,
                            nullptr));
+        const std::size_t handle_ids_begin =
+            _new_var_handle_range(_num_var_native_ids, count);
+        _num_var_native_ids += count;
         if(double obj = params.obj_coef; obj != 0.0) {
             tmp_scalars.resize(count);
             std::fill(tmp_scalars.begin(), tmp_scalars.end(), obj);
@@ -345,7 +317,6 @@ protected:
                 model, GRB_CHAR_ATTR_VTYPE, new_native_ids_begin,
                 static_cast<int>(count), tmp_types.data()));
         }
-        _num_var_native_ids += count;
         return handle_ids_begin;
     }
 
@@ -410,20 +381,13 @@ public:
     }
 
     void remove_variable(variable v) {
-        _invalidate_results();
-        _var_handles_to_delete.emplace_back(v);
-        _lazily_remove_variables();
+        remove_variables(std::views::single(v));
     }
     template <std::ranges::range VR>
     void remove_variables(VR && variables) {
         _invalidate_results();
-#if defined(__cpp_lib_containers_ranges)
-        _var_handles_to_delete.append_range(variables);
-#else
-        _var_handles_to_delete.insert(_var_handles_to_delete.end(),
-                                      variables.cbegin(), variables.cend());
-#endif
-        _lazily_remove_variables();
+        _sorted_native_ids(_column_ids, variables);
+        _delete_columns();
     }
 
     void set_objective_coefficient(variable v, double c) {
@@ -485,7 +449,7 @@ public:
 private:
     template <bool distinct, linear_constraint LC>
     constraint _add_constraint(LC && lc) {
-        const int constr_id = static_cast<int>(_lazy_num_constraints++);
+        const int constr_id = static_cast<int>(_lazy_num_constraints);
         if constexpr(!distinct) _prepare_coalescing(_num_var_native_ids);
         _reset_cache();
         _register_variables_entries<distinct>(lc.linear_terms());
@@ -493,7 +457,10 @@ private:
                              tmp_indices.data(), tmp_scalars.data(),
                              constraint_sense_to_gurobi_sense(lc.sense()),
                              lc.rhs(), nullptr));
-        return constraint(constr_id);
+        // counted once Gurobi holds the row: the terms are user code, and a
+        // counter bumped before them stays one ahead of Gurobi if they throw
+        ++_lazy_num_constraints;
+        return _new_constr_handle(constr_id);
     }
 
 public:
@@ -558,11 +525,13 @@ private:
             model, constr_id - offset, static_cast<int>(tmp_indices.size()),
             tmp_begins.data(), tmp_indices.data(), tmp_scalars.data(),
             tmp_types.data(), tmp_rhs.data(), nullptr));
-        _lazy_num_constraints += static_cast<std::size_t>(constr_id - offset);
+        const auto count = static_cast<std::size_t>(constr_id - offset);
+        const std::size_t first =
+            _new_constr_handle_range(_lazy_num_constraints, count);
+        _lazy_num_constraints += count;
         return detail::keyed_entities(
             *this, keys, detail::set_constraint_name,
-            entity_range(constraint{offset},
-                         static_cast<std::size_t>(constr_id - offset)));
+            entity_range(constraint{static_cast<int>(first)}, count));
     }
 
 public:
@@ -580,46 +549,58 @@ public:
                                       constraint_lambdas...);
     }
 
+    void remove_constraint(constraint c) {
+        remove_constraints(std::views::single(c));
+    }
+    template <std::ranges::range CR>
+    void remove_constraints(CR && rows) {
+        _invalidate_results();
+        _sorted_native_ids(_row_ids, rows);
+        _delete_rows();
+    }
+
     void set_constraint_rhs(constraint constr, double rhs) {
         _invalidate_results();
-        check(
-            GRB->setdblattrelement(model, GRB_DBL_ATTR_RHS, constr.id(), rhs));
+        check(GRB->setdblattrelement(model, GRB_DBL_ATTR_RHS,
+                                     _native_id(constr), rhs));
     }
     void set_constraint_sense(constraint constr, constraint_sense r) {
         _invalidate_results();
-        check(GRB->setcharattrelement(model, GRB_CHAR_ATTR_SENSE, constr.id(),
+        check(GRB->setcharattrelement(model, GRB_CHAR_ATTR_SENSE,
+                                      _native_id(constr),
                                       constraint_sense_to_gurobi_sense(r)));
     }
     auto get_constraint_lhs(constraint constr) {
         int num_nz, beg;
         update_gurobi_model();
         check(GRB->getconstrs(model, &num_nz, nullptr, nullptr, nullptr,
-                              constr.id(), 1));
+                              _native_id(constr), 1));
         auto indices = std::make_shared_for_overwrite<int[]>(
             static_cast<std::size_t>(num_nz));
         auto coefs = std::make_shared_for_overwrite<double[]>(
             static_cast<std::size_t>(num_nz));
         check(GRB->getconstrs(model, &num_nz, &beg, indices.get(), coefs.get(),
-                              constr.id(), 1));
+                              _native_id(constr), 1));
+        _to_var_handle_ids(indices.get(), static_cast<std::size_t>(num_nz));
         return std::views::transform(
-            std::views::iota(0, num_nz), [this, indices = std::move(indices),
-                                          coefs = std::move(coefs)](int i) {
-                return std::make_pair(_var_handle(indices.get()[i]),
+            std::views::iota(0, num_nz),
+            [indices = std::move(indices), coefs = std::move(coefs)](int i) {
+                return std::make_pair(variable(indices.get()[i]),
                                       coefs.get()[i]);
             });
     }
     double get_constraint_rhs(constraint constr) {
         double rhs;
         update_gurobi_model();
-        check(
-            GRB->getdblattrelement(model, GRB_DBL_ATTR_RHS, constr.id(), &rhs));
+        check(GRB->getdblattrelement(model, GRB_DBL_ATTR_RHS,
+                                     _native_id(constr), &rhs));
         return rhs;
     }
     constraint_sense get_constraint_sense(constraint constr) {
         char sense;
         update_gurobi_model();
-        check(GRB->getcharattrelement(model, GRB_CHAR_ATTR_SENSE, constr.id(),
-                                      &sense));
+        check(GRB->getcharattrelement(model, GRB_CHAR_ATTR_SENSE,
+                                      _native_id(constr), &sense));
         return gurobi_sense_to_constraint_sense(sense);
     }
     double get_constraint_lower_bound(constraint constr) {
@@ -642,7 +623,7 @@ public:
     void set_constraint_name(constraint constr, const char * name_ptr) {
         _invalidate_results();
         check(GRB->setstrattrelement(model, GRB_STR_ATTR_CONSTRNAME,
-                                     constr.id(), name_ptr));
+                                     _native_id(constr), name_ptr));
     }
     void set_constraint_name(constraint constr, const std::string & name) {
         _invalidate_results();
@@ -652,7 +633,7 @@ public:
         char * name;
         update_gurobi_model();
         check(GRB->getstrattrelement(model, GRB_STR_ATTR_CONSTRNAME,
-                                     constr.id(), &name));
+                                     _native_id(constr), &name));
         return std::string(name);
     }
 
@@ -803,12 +784,11 @@ protected:
     // clang-format on
 
     iis_snapshot_type _compute_iis() {
-        _lazily_remove_variables();
         update_gurobi_model();
         const std::size_t num_col = _num_var_native_ids;
         const std::size_t num_row = num_constraints();
-        detail::iis_answer<iis_snapshot_type> answer(_handle_id_bound(num_col),
-                                                     num_row);
+        detail::iis_answer<iis_snapshot_type> answer(
+            _handle_id_bound(num_col), _row_handle_id_bound(num_row));
 
         // GRBcomputeIIS reads TimeLimit itself and returns 0 on a stop, and
         // IISMinimal is 0 after numerical trouble as well as after a stop:
@@ -884,7 +864,7 @@ protected:
         for(std::size_t i = 0; i < num_row; ++i) {
             if(row_in_iis[i] == 0) continue;
             answer.constraints.set(
-                i,
+                _constr_handle(static_cast<int>(i)).uid(),
                 detail::iis_row_status_by_sense<GRB_LESS_EQUAL,
                                                 GRB_GREATER_EQUAL>(senses[i]));
         }

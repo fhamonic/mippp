@@ -8,7 +8,7 @@ Libraries probed (both pinned with `MIPPP_HIGHS_LIBRARY`):
 - Default search (no pin) found **1.15.1** at `/home/plaiseek/Softwares/solvers/HiGHS/build/lib/libhighs.so` (rebuilt 2026-10-06; it comes first on LD_LIBRARY_PATH), not 1.10.0 as the task said (MEASURED, out_lp_C_default.txt).
 - HiGHS source tree `/home/plaiseek/Softwares/solvers/HiGHS` is at v1.15.1-7; the C header is `highs/interfaces/highs_c_api.h` (moved from `src/interfaces/` at v1.11). Tags v1.1.1..v1.15.1 were used for release history.
 
-Probe sources (in this directory): `probe_lp.cpp` (sections C, D, E, F; run as `./probe_lp <C|D|E|F>`), `probe_qp.cpp`, `probe_misc.cpp`.
+Probe sources (removed on 2026-11-22 with the outputs below, in git history at `6fa228a`): `probe_lp.cpp` (sections C, D, E, F; run as `./probe_lp <C|D|E|F>`), `probe_qp.cpp`, `probe_misc.cpp`.
 Outputs: `out_lp_{C,D,E,F}_{1151,1100}.txt`, `out_lp_C_default.txt`, `out_qp_libhighs.so.1.{15.1,10.0}.txt`, `out_misc_libhighs.so.1.{15.1,10.0}.txt`.
 Every probe ran under `timeout -k 5 60` and exited 0. No probe process survived (checked with ps).
 

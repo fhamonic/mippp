@@ -158,7 +158,7 @@ for(auto v : model.variables())
     model.set_variable_upper_bound(v, 100.0);
 ```
 
-The result is a snapshot of the call. It holds no reference to the model, so it stays valid while the model changes and even after the model is gone, but it lists nothing added later, and a variable [removed](../solving/updates.md#adding-and-removing-entities) since is still listed with a dead handle. On the backends that never remove variables it is a lazy range built in constant time; on those that do (Clp, CPLEX, Gurobi, HiGHS) it is a `std::vector` of the live handles. Rely only on its range interface, random access and `std::ranges::size`, since that is all the two kinds of result share.
+The result is a snapshot of the call. It holds no reference to the model, so it stays valid while the model changes and even after the model is gone, but it lists nothing added later, and a variable or constraint [removed](../solving/updates.md#adding-and-removing-entities) since is still listed with a dead handle. On the backends that never remove the entities listed it is a lazy range built in constant time; on those that do it is a `std::vector` of the live handles, built and, once a removal has perforated the numbering, sorted on each call: `variables()` on Clp, CPLEX, Gurobi and HiGHS, `constraints()` on CPLEX, Gurobi and HiGHS. Rely only on its range interface, random access and `std::ranges::size`, since that is all the two kinds of result share.
 
 ## Next
 

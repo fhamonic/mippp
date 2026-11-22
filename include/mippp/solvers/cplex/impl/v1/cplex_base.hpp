@@ -75,7 +75,9 @@ public:
     std::vector<variable> variables() {
         return _live_variables(num_variables());
     }
-    using model_base<int, double>::constraints;
+    std::vector<constraint> constraints() {
+        return _live_constraints(num_constraints());
+    }
     double infinity() const noexcept { return CPX_INFBOUND; }
     using remapping_model_base<int, double>::is_infinite;
 
@@ -109,8 +111,7 @@ public:
 
 public:
     std::size_t num_variables() {
-        return static_cast<std::size_t>(CPX->getnumcols(env, lp)) -
-               _var_handles_to_delete.size();
+        return static_cast<std::size_t>(CPX->getnumcols(env, lp));
     }
     std::size_t num_constraints() {
         return static_cast<std::size_t>(CPX->getnumrows(env, lp));
@@ -127,7 +128,7 @@ public:
         return {env, lp};
     }
     int native_id(variable v) const noexcept { return _native_id(v); }
-    int native_id(constraint c) const noexcept { return c.id(); }
+    int native_id(constraint c) const noexcept { return _native_id(c); }
 
 public:
     ///////////////////////////////////////////////////////////////////////////
@@ -198,69 +199,48 @@ public:
         return linear_expression_view(
             std::views::transform(
                 std::views::iota(0, static_cast<int>(num_vars)),
-                [this, coefs = std::move(coefs)](auto i) {
-                    return std::make_pair(_var_handle(i), coefs[i]);
-                }),
+                [handle_of = _frozen_var_handle(), coefs = std::move(coefs)](
+                    auto i) { return std::make_pair(handle_of(i), coefs[i]); }),
             get_objective_offset());
     }
     ///////////////////////////////////////////////////////////////////////////
     //////////////////////////////// Variables ////////////////////////////////
     ///////////////////////////////////////////////////////////////////////////
 protected:
-    int _new_var_native_id() {
-        if(_remap_ids) _extend_handle_ids_map(1);
-        return CPX->getnumcols(env, lp);
-    }
+    int _new_var_native_id() { return CPX->getnumcols(env, lp); }
     std::size_t _num_var_native_ids() {
         return static_cast<std::size_t>(CPX->getnumcols(env, lp));
     }
-    void _lazily_remove_variables() {
-        if(_var_handles_to_delete.empty()) return;
-        const std::size_t old_num_variables =
-            static_cast<std::size_t>(CPX->getnumcols(env, lp));
-        tmp_indices.resize(old_num_variables);
-        std::fill(tmp_indices.begin(), tmp_indices.end(), 0);
-        for(const variable & var : _var_handles_to_delete) {
-            tmp_indices[static_cast<std::size_t>(_native_id(var))] = 1;
-        }
-        check(CPX->delsetcols(env, lp, tmp_indices.data()));
-
-        if(!_remap_ids) {
-            _native_ids_map.resize(old_num_variables);
-            _handle_ids_map.resize(old_num_variables);
-            std::iota(_native_ids_map.begin(), _native_ids_map.end(), 0);
-            std::iota(_handle_ids_map.begin(), _handle_ids_map.end(), 0);
-            _remap_ids = true;
-        }
-        for(std::size_t old_native_id :
-            std::views::iota(std::size_t{0}, old_num_variables)) {
-            const int new_native_id = tmp_indices[old_native_id];
-            if(new_native_id == -1) continue;
-            _native_ids_map[static_cast<std::size_t>(
-                _handle_ids_map[old_native_id])] = new_native_id;
-            // delsetcols yields new_native_id <= old_native_id, so the slot
-            // written here was already read: iterating in decreasing order
-            // would read overwritten handles.
-            _handle_ids_map[static_cast<std::size_t>(new_native_id)] =
-                _handle_ids_map[old_native_id];
-        }
-        _shrink_handle_ids_map(_var_handles_to_delete.size());
-#if defined(__cpp_lib_containers_ranges)
-        _free_var_handles.append_range(_var_handles_to_delete);
-#else
-        _free_var_handles.insert(_free_var_handles.end(),
-                                 _var_handles_to_delete.cbegin(),
-                                 _var_handles_to_delete.cend());
-#endif
-        _var_handles_to_delete.clear();
+    // CPXdelsetcols and CPXdelsetrows delete exactly the entries set to 1:
+    // any other value keeps the entity
+    static std::vector<int> _deletion_mask(const std::vector<int> & sorted_ids,
+                                           const std::size_t num_native_ids) {
+        std::vector<int> mask(num_native_ids, 0);
+        for(const int i : sorted_ids) mask[static_cast<std::size_t>(i)] = 1;
+        return mask;
+    }
+    // tmp_indices holds the sorted native ids to delete
+    void _delete_columns() {
+        if(tmp_indices.empty()) return;
+        const std::size_t num_native_ids = _num_var_native_ids();
+        _column_ids.reserve_removal(tmp_indices, num_native_ids);
+        auto mask = _deletion_mask(tmp_indices, num_native_ids);
+        check(CPX->delsetcols(env, lp, mask.data()));
+        _column_ids.renumber(tmp_indices, num_native_ids);
+    }
+    void _delete_rows() {
+        if(tmp_indices.empty()) return;
+        const std::size_t num_native_ids = num_constraints();
+        _row_ids.reserve_removal(tmp_indices, num_native_ids);
+        auto mask = _deletion_mask(tmp_indices, num_native_ids);
+        check(CPX->delsetrows(env, lp, mask.data()));
+        _row_ids.renumber(tmp_indices, num_native_ids);
     }
 
 protected:
     std::size_t _add_variables(std::size_t count,
                                const variable_params & params, char type) {
-        if(_remap_ids) _extend_handle_ids_map(count);
-        const std::size_t handle_ids_begin =
-            _new_var_handle_range(_num_var_native_ids(), count);
+        const std::size_t num_native_ids = _num_var_native_ids();
         std::optional<std::size_t> dbl_offset_1, dbl_offset_2, dbl_offset_3;
         tmp_scalars.resize(0u);
         if(params.obj_coef != 0.0) {
@@ -295,7 +275,7 @@ protected:
                    static_cast<std::ptrdiff_t>(dbl_offset_3.value()))
                 : nullptr,
             (type != CPX_CONTINUOUS) ? tmp_types.data() : nullptr, nullptr));
-        return handle_ids_begin;
+        return _new_var_handle_range(num_native_ids, count);
     }
 
 public:
@@ -360,20 +340,13 @@ public:
     }
 
     void remove_variable(variable v) {
-        _invalidate_results();
-        _var_handles_to_delete.emplace_back(v);
-        _lazily_remove_variables();
+        remove_variables(std::views::single(v));
     }
     template <std::ranges::range VR>
     void remove_variables(VR && variables) {
         _invalidate_results();
-#if defined(__cpp_lib_containers_ranges)
-        _var_handles_to_delete.append_range(variables);
-#else
-        _var_handles_to_delete.insert(_var_handles_to_delete.end(),
-                                      variables.cbegin(), variables.cend());
-#endif
-        _lazily_remove_variables();
+        _sorted_native_ids(_column_ids, variables);
+        _delete_columns();
     }
 
     void set_objective_coefficient(variable v, double c) {
@@ -461,7 +434,7 @@ private:
         check(CPX->addrows(env, lp, 0, 1, static_cast<int>(tmp_indices.size()),
                            &b, &sense, &matbegin, tmp_indices.data(),
                            tmp_scalars.data(), nullptr, nullptr));
-        return constraint(constr_id);
+        return _new_constr_handle(constr_id);
     }
 
 public:
@@ -527,10 +500,12 @@ private:
                            tmp_types.data(), tmp_begins.data(),
                            tmp_indices.data(), tmp_scalars.data(), nullptr,
                            nullptr));
+        const auto count = static_cast<std::size_t>(constr_id - offset);
+        const std::size_t first =
+            _new_constr_handle_range(static_cast<std::size_t>(offset), count);
         return detail::keyed_entities(
             *this, keys, detail::set_constraint_name,
-            entity_range(constraint{offset},
-                         static_cast<std::size_t>(constr_id - offset)));
+            entity_range(constraint{static_cast<int>(first)}, count));
     }
 
 public:
@@ -546,6 +521,16 @@ public:
         _invalidate_results();
         return _add_constraints<true>(std::forward<IR>(keys),
                                       constraint_lambdas...);
+    }
+
+    void remove_constraint(constraint c) {
+        remove_constraints(std::views::single(c));
+    }
+    template <std::ranges::range CR>
+    void remove_constraints(CR && rows) {
+        _invalidate_results();
+        _sorted_native_ids(_row_ids, rows);
+        _delete_rows();
     }
 
 private:
@@ -606,31 +591,33 @@ public:
     // throws for them, and the row reads back through its two sides
     void set_constraint_rhs(constraint constr, double rhs) {
         _invalidate_results();
-        int constr_id = constr.id();
+        int constr_id = _native_id(constr);
         (void)get_constraint_sense(constr);
         check(CPX->chgrhs(env, lp, 1, &constr_id, &rhs));
     }
     void set_constraint_sense(constraint constr, constraint_sense r) {
         _invalidate_results();
-        int constr_id = constr.id();
+        int constr_id = _native_id(constr);
         (void)get_constraint_sense(constr);
         char sense = constraint_sense_to_cplex_sense(r);
         check(CPX->chgsense(env, lp, 1, &constr_id, &sense));
     }
     void set_constraint_lower_bound(constraint constr, double lb) {
         _invalidate_results();
-        _set_row_sides(constr.id(), lb, _row_sides(constr.id()).second);
+        _set_row_sides(_native_id(constr), lb,
+                       _row_sides(_native_id(constr)).second);
     }
     void set_constraint_upper_bound(constraint constr, double ub) {
         _invalidate_results();
-        _set_row_sides(constr.id(), _row_sides(constr.id()).first, ub);
+        _set_row_sides(_native_id(constr), _row_sides(_native_id(constr)).first,
+                       ub);
     }
 
     auto get_constraint_lhs(constraint constr) {
         int placeholder, surplus, beg;
         if(int error =
                CPX->getrows(env, lp, &placeholder, nullptr, nullptr, nullptr, 0,
-                            &surplus, constr.id(), constr.id());
+                            &surplus, _native_id(constr), _native_id(constr));
            error != 1207 && error != 0)
             throw std::runtime_error("CPLEX: error " + std::to_string(error));
 
@@ -640,29 +627,31 @@ public:
         auto coefs = std::make_shared_for_overwrite<double[]>(
             static_cast<std::size_t>(num_nz));
         check(CPX->getrows(env, lp, &placeholder, &beg, indices.get(),
-                           coefs.get(), num_nz, &surplus, constr.id(),
-                           constr.id()));
+                           coefs.get(), num_nz, &surplus, _native_id(constr),
+                           _native_id(constr)));
+        _to_var_handle_ids(indices.get(), static_cast<std::size_t>(num_nz));
         return std::views::transform(
-            std::views::iota(0, num_nz), [this, indices = std::move(indices),
-                                          coefs = std::move(coefs)](int i) {
-                return std::make_pair(_var_handle(indices.get()[i]),
+            std::views::iota(0, num_nz),
+            [indices = std::move(indices), coefs = std::move(coefs)](int i) {
+                return std::make_pair(variable(indices.get()[i]),
                                       coefs.get()[i]);
             });
     }
     double get_constraint_rhs(constraint constr) {
         (void)get_constraint_sense(constr);
         double rhs;
-        check(CPX->getrhs(env, lp, &rhs, constr.id(), constr.id()));
+        check(
+            CPX->getrhs(env, lp, &rhs, _native_id(constr), _native_id(constr)));
         return rhs;
     }
     constraint_sense get_constraint_sense(constraint constr) {
-        return cplex_sense_to_constraint_sense(_row_sense(constr.id()));
+        return cplex_sense_to_constraint_sense(_row_sense(_native_id(constr)));
     }
     double get_constraint_lower_bound(constraint constr) {
-        return _row_sides(constr.id()).first;
+        return _row_sides(_native_id(constr)).first;
     }
     double get_constraint_upper_bound(constraint constr) {
-        return _row_sides(constr.id()).second;
+        return _row_sides(_native_id(constr)).second;
     }
     auto get_constraint(constraint constr) {
         return linear_constraint_view(
@@ -763,8 +752,8 @@ protected:
     iis_snapshot_type _compute_iis() {
         const std::size_t num_col = _num_var_native_ids();
         const std::size_t num_row = num_constraints();
-        detail::iis_answer<iis_snapshot_type> answer(_handle_id_bound(num_col),
-                                                     num_row);
+        detail::iis_answer<iis_snapshot_type> answer(
+            _handle_id_bound(num_col), _row_handle_id_bound(num_row));
 
         std::vector<double> lower(num_col), upper(num_col);
         if(num_col > 0) {
@@ -844,8 +833,9 @@ protected:
                 static_cast<std::size_t>(group_indices[k]);
             if(group_types[k] == CPX_CON_LINEAR)
                 answer.constraints.set(
-                    native_index, detail::iis_row_status_by_sense<'L', 'G'>(
-                                      senses[native_index]));
+                    _constr_handle(static_cast<int>(native_index)).uid(),
+                    detail::iis_row_status_by_sense<'L', 'G'>(
+                        senses[native_index]));
             else if(group_types[k] == CPX_CON_LOWER_BOUND)
                 lower_flagged[native_index] = 1;
             else

@@ -672,6 +672,61 @@ struct fixture : public T {
         }
     }
 
+    // r1 takes r0's native row: an answer decoded by native row would name r0
+    void check_removed_constraint_is_skipped() {
+        using namespace operators;
+        using M = model_type;
+        if constexpr(!has_remove_constraint<M>) {
+            GTEST_SKIP() << "no remove_constraint";
+        } else {
+            using enum membership;
+            auto model = this->new_model();
+            auto x = model.add_variable({.lower_bound = 0., .upper_bound = 1.});
+            auto z = model.add_variable({.lower_bound = 0., .upper_bound = 1.});
+            auto r0 = model.add_constraint(x + z >= 1.);
+            auto r1 = model.add_constraint(x + z >= 3.);
+            model.remove_constraint(r0);
+            auto iis = Path::compute(model);
+            const linear_system live{{{0., 1.}, {0., 1.}},
+                                     {{{{0, 1.}, {1, 1.}}, 3., none}}};
+            const case_answer answer = iis_oracle::read_answer(
+                iis, std::vector{x, z}, std::vector{r1});
+            EXPECT_TRUE(
+                outcome_is<iis_outcome::irreducible>(iis.get_outcome()));
+            EXPECT_TRUE(iis_oracle::is_iis(live, answer));
+            EXPECT_EQ(answer, (case_answer{{upper, upper}, {lower}}));
+            EXPECT_TRUE(is<iis_status::absent>(iis.get_status(r0)));
+            EXPECT_EQ(iis.num_variable_members(), 2u);
+            EXPECT_EQ(iis.num_constraint_members(), 1u);
+        }
+    }
+
+    // the row twin of check_answer_survives_a_later_removal
+    void check_answer_survives_a_later_constraint_removal() {
+        using namespace operators;
+        using M = model_type;
+        if constexpr(!has_remove_constraint<M>) {
+            GTEST_SKIP() << "no remove_constraint";
+        } else {
+            using enum membership;
+            auto model = this->new_model();
+            auto x = model.add_variable({.lower_bound = 0., .upper_bound = 1.});
+            auto y = model.add_variable({.lower_bound = 0., .upper_bound = 1.});
+            auto r0 = model.add_constraint(x + y >= 3.);
+            auto r1 = model.add_constraint(x <= 5.);
+            auto iis = Path::compute(model);
+            ASSERT_TRUE(
+                outcome_is<iis_outcome::irreducible>(iis.get_outcome()));
+            model.remove_constraint(r0);
+            EXPECT_EQ(iis_oracle::membership_of(iis.get_status(r0)), lower);
+            EXPECT_EQ(iis_oracle::membership_of(iis.get_status(r1)), absent);
+            EXPECT_EQ(iis.num_constraint_members(), 1u);
+            auto w = model.add_constraint(y >= 0.);
+            ASSERT_EQ(w.uid(), r0.uid());
+            EXPECT_EQ(iis_oracle::membership_of(iis.get_status(w)), lower);
+        }
+    }
+
     // the model as it is, never the stale status of the earlier solve
     void check_model_modified_after_an_infeasible_solve() {
         using namespace operators;

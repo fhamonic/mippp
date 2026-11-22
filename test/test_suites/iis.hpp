@@ -221,6 +221,14 @@ TYPED_TEST_P(IisTest, answer_survives_a_later_removal) {
     this->SkipOnLicenseError(
         [this]() { this->check_answer_survives_a_later_removal(); });
 }
+TYPED_TEST_P(IisTest, removed_constraint_is_skipped) {
+    this->SkipOnLicenseError(
+        [this]() { this->check_removed_constraint_is_skipped(); });
+}
+TYPED_TEST_P(IisTest, answer_survives_a_later_constraint_removal) {
+    this->SkipOnLicenseError(
+        [this]() { this->check_answer_survives_a_later_constraint_removal(); });
+}
 TYPED_TEST_P(IisTest, published_vectors_under_transforms) {
     this->SkipOnLicenseError([this]() { this->check_published_vectors(); });
 }
@@ -268,7 +276,9 @@ REGISTER_TYPED_TEST_SUITE_P(
     two_disjoint_conflicts, chain_where_every_row_is_needed,
     crossed_variable_bounds, crossed_row_sides, crossed_term_less_row,
     feasible_model, removed_variable_is_skipped,
-    answer_survives_a_later_removal, published_vectors_under_transforms,
+    answer_survives_a_later_removal, removed_constraint_is_skipped,
+    answer_survives_a_later_constraint_removal,
+    published_vectors_under_transforms,
     model_modified_after_an_infeasible_solve,
     model_data_and_result_survive_the_call,
     column_less_model_names_the_violated_row,

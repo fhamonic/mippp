@@ -8,7 +8,7 @@ Manual citations: `capi.pdf` = `/home/plaiseek/Softwares/solvers/mosek/11.0/doc/
 (MOSEK 11.0 C API manual; page = printed page number). Header citations:
 `mosek.h` = `$MOSEK_HOME/h/mosek.h` (11.0.14).
 
-## Probe files (all in this directory)
+## Probe files (removed on 2026-11-22 and in git history at `6fa228a`, except `impl/sweep.cpp` and `impl/sweep_out_11.0.txt`; `dl/`, `capi.txt` and `releasenotes.txt` were never committed)
 
 | file | purpose |
 |---|---|
@@ -474,4 +474,6 @@ column at 0) SUPBAS; basic BAS.
   cases (impl/sweep.cpp, impl/sweep_out_11.0.txt: 60 shapes x 10 seeds),
   10422 simplex iterations against 13577 for the dual simplex, fewer in 431
   cases and more in 109. The 0-iteration transfer of an optimal basis and the
-  counts on 11.1.11 and 11.2.6 are in impl/choice.cpp and impl/choice_out_*.
+  counts on 11.1.11 and 11.2.6 were in impl/choice.cpp and impl/choice_out_*,
+  removed on 2026-11-22 (git history at `6fa228a`); the transfer is pinned by
+  mosek_lp_test.set_basis_starts_the_next_solve_at_the_optimum.

@@ -212,7 +212,11 @@ public:
         auto solution = std::make_unique_for_overwrite<double[]>(num_constrs);
         check(Highs->getSolution(model, nullptr, nullptr, nullptr,
                                  solution.get()));
-        return constraint_mapping(std::move(solution));
+        return constraint_mapping(
+            [native_id = _frozen_native_row_id(),
+             solution = std::move(solution)](const constraint & c) {
+                return *(solution.get() + native_id(c));
+            });
     }
     auto get_reduced_costs() {
         _require_valid_results();
@@ -296,9 +300,11 @@ public:
         for(std::size_t j = 0; j < num_col; ++j)
             columns.set(_var_handle(static_cast<int>(j)).uid(),
                         _basis_status<basis_variable_status>(col_status[j]));
-        detail::handle_status_table<basis_constraint_status> rows(num_row);
+        detail::handle_status_table<basis_constraint_status> rows(
+            _row_handle_id_bound(num_row));
         for(std::size_t i = 0; i < num_row; ++i)
-            rows.set(i, _basis_status<basis_constraint_status>(row_status[i]));
+            rows.set(_constr_handle(static_cast<int>(i)).uid(),
+                     _basis_status<basis_constraint_status>(row_status[i]));
         return basis_type(std::move(columns), std::move(rows));
     }
     template <detail::lp_basis_over<variable, constraint> B>
@@ -314,7 +320,7 @@ public:
         for(std::size_t i = 0; i < num_row; ++i)
             row_status[i] =
                 _basis_code(detail::basis_status_as<basis_constraint_status>(
-                    basis.get_status(constraint(static_cast<int>(i)))));
+                    basis.get_status(_constr_handle(static_cast<int>(i)))));
         check(Highs->setBasis(model, col_status.data(), row_status.data()));
     }
 };

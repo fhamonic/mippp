@@ -2,8 +2,10 @@
 
 A work list for a 1.0.x release. The issues were found while building rest-or on
 mippp v1.0.0 (tag `v1.0.0`, which is `main` at `2da7ebe`; line numbers refer to
-it). Each one is reproduced in isolation by a mode of
-[`mippp_repro.cpp`](mippp_repro.cpp):
+it). Each one is reproduced in isolation by a mode of `mippp_repro.cpp`. That
+program was removed on 2026-11-22, once every issue it reproduces was fixed in
+1.1.0; it is in git history (last changed in f48c68f). It was built and run as
+follows, and the `$ ./mippp_repro` transcripts below are its output:
 
 ```sh
 g++ -std=c++23 -O2 -I<mippp>/include mippp_repro.cpp -o mippp_repro -ldl

@@ -63,6 +63,7 @@ formated_test_names = [
     ("LpStatusTest", "LP status"),
     ("AddColumnTest", "Add column"),
     ("RemoveVariableTest", "Remove variable"),
+    ("RemoveConstraintTest", "Remove constraint"),
     ("DualSolutionTest", "Dual solution"),
     ("ReducedCostsTest", "Reduced costs"),
     ("LpBasisTest", "LP basis"),

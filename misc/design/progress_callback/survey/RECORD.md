@@ -6,6 +6,11 @@ plus the uncommitted 1.1.0 changes), unpatched. Each backend's native hook is
 registered through `native_api()`, `native_model()` and, for entry points the
 wrappers do not load, `dlsym`. Everything else goes through the MIP++ API.
 
+Removed on 2026-11-22, in git history at `080045d`: the raw outputs (every
+`out_*.txt` but [out_log_capture.txt](out_log_capture.txt), and every `q_*.txt`),
+`mutate.py`, and the probes a test now pins (`probe_highs_sticky.cpp`,
+`probe_move.cpp`, `probe_copt_getter.cpp`). The plan states what they showed.
+
 ```
 /opt/gcc-15/bin/g++ -std=c++26 -O1 -I<repo>/include -I. probe_<backend>.cpp -o probe_<backend> -ldl
 MIPPP_NO_VERSION_WARNING=1 timeout -k 5 300 ./probe_<backend> 2>out_<backend>.txt >log_<backend>.txt
@@ -43,7 +48,7 @@ calls, 122 k against 375 k nodes). Read them as orders of magnitude.
 
 ## Releases
 
-| Backend | Full matrix | Quick run or other (`q_*.txt`, `out_*_<version>.txt`) | Not run |
+| Backend | Full matrix | Quick run or other | Not run |
 |---|---|---|---|
 | Gurobi | 12.0.1 | 11.0.3, 13.0.2 | 10.x, not installed |
 | CPLEX | 22.1.2 Community | | 22.1.0, 22.1.1 |
@@ -53,23 +58,24 @@ calls, 122 k against 375 k nodes). Read them as orders of magnitude.
 | HiGHS | 1.15.1 | 1.14.0, 1.10.0, 1.7.2 | |
 | SCIP | 8.0.4 | 9.2.1, 10.1.0 | |
 | GLPK | 5.0 | | 4.59 floor |
-| Cbc | | 2.10.9, 2.10.13, development branch (`out_cbc_devel.txt`) | |
-| Clp | | 1.17.11, development branch (`out_clp.txt`) | |
+| Cbc | | 2.10.9, 2.10.13, development branch | |
+| Clp | | 1.17.11, development branch | |
 | SoPlex | 7.1.3 | | |
 
 `PROBE_QUICK=1` runs D with a 3 s limit, H, H2 and I. Conda releases were fetched
 into the scratchpad with [fetch_release.py](fetch_release.py), which reuses
 `misc/tools/compat_matrix.py` with its cache redirected, so `.compat-cache` is
-untouched. The conda SCIP 8.0.4 does not load here (no `libscotch-6`); the SCIP
-8.0.4 above is `/usr/local/lib/libscip.so`.
+untouched. The conda SCIP 8.0.4 does not load here (no `libesmumps-6.so`, part
+of Scotch 6); the SCIP 8.0.4 above is `/usr/local/lib/libscip.so`.
 
 ## Other probes
 
 - [probe_copt_mech.cpp](probe_copt_mech.cpp): `MIPSOL` with and without
   `LazyConstraints`, against `LazyConstraints=1` alone.
-- [probe_highs_sticky.cpp](probe_highs_sticky.cpp): a re-solve after a stop, with
-  and without resetting `user_interrupt`. `q_highs_sticky*.txt` hold 1.7.2 and
-  1.14.0; 1.10.0 and 1.15.1 agree, output not kept as a file:
+- `probe_highs_sticky.cpp` (removed on 2026-11-22, in git history at `080045d`;
+  `ProgressCallbackTest.an_interrupt_is_for_one_solve` pins it now): a re-solve
+  after a stop, with and without resetting `user_interrupt`. 1.7.2, 1.10.0,
+  1.14.0 and 1.15.1 agree:
 
   ```
   1.15.1 rearm=false second solve, hook calls in it=1: status=interrupted{sol=true} solve=0.01s
@@ -90,8 +96,8 @@ untouched. The conda SCIP 8.0.4 does not load here (no `libscotch-6`); the SCIP
   ```
 
 - [probe_candidate_cost.cpp](probe_candidate_cost.cpp): no-op candidate callback
-  on market split m = 5 and a capacitated facility location, one thread, 40 s
-  (`out_candidate_<backend>.txt`). The facility location solves at or near the
+  on market split m = 5 and a capacitated facility location, one thread, 40 s,
+  on Gurobi, CPLEX, Xpress and COPT. The facility location solves at or near the
   root on all four, so only market split says anything.
 - [probe_copt_lp.cpp](probe_copt_lp.cpp), [probe_soplex.cpp](probe_soplex.cpp):
   LP time slices, on 3000 x 4500.
@@ -100,13 +106,12 @@ untouched. The conda SCIP 8.0.4 does not load here (no `libscotch-6`); the SCIP
 
 - The first SCIP probe caught its events in `initsol` and never dropped them: a
   restart ran `initsol` again and every event then fired twice (`NODESOLVED`
-  19135 against 10089 nodes). Kept as run X3.
+  19135 against 10089 nodes). Kept as run X3 of [probe_scip.cpp](probe_scip.cpp).
 - Bit masks copied from the SCIP 8 header silently caught other events on 10.1
   (`BESTSOLFOUND=2136`). The record uses masks chosen by `SCIPmajorVersion()`.
 - CPLEX Community stops at 1000 rows or columns, Xpress Community at 5000 in
   all: their LP runs are smaller, so their LP rates do not compare.
 - The first `probe_cbc` run loaded the development library through
   `LD_LIBRARY_PATH`, not a validated release. Cbc results are by named library.
-- Rerunning after a harness change: `out_cplex.txt`, `out_xpress.txt`,
-  `out_copt.txt`, `out_highs.txt` and `out_glpk.txt` predate `PROBE_QUICK`, which
-  does not change what a full run does.
+- Rerunning after a harness change: the CPLEX, Xpress, COPT, HiGHS and GLPK full
+  runs predate `PROBE_QUICK`, which does not change what a full run does.

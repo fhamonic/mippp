@@ -12,8 +12,9 @@ which was written first, [What the implementation changed](#what-the-implementat
 says so; the rest of the note is the assessment as it stood.
 
 **Method.** One probe per backend, run against the real libraries, registers the
-native hook and records what it reads during a solve. Probes, outputs and
-releases are in [survey/RECORD.md](survey/RECORD.md). *Measured* means a probe
+native hook and records what it reads during a solve. Probes and releases are
+in [survey/RECORD.md](survey/RECORD.md); the raw outputs were removed on
+2026-11-22 and are in git history at `080045d`. *Measured* means a probe
 ran it, *documented* that a vendor header or manual says it, *inferred* a reading
 of either. Line numbers are on `feat/lp-basis` with the uncommitted 1.1.0 changes.
 
@@ -62,7 +63,8 @@ of either. Line numbers are on `feat/lp-basis` with the uncommitted 1.1.0 change
   confirmed with `LD_DEBUG=files`. COPT 7.2 refuses the license here and skips.
 - **Stability:** 25 repeats per backend alone, 10 with all 8 running at once, no
   failure.
-- **Mutations** ([survey/mutate.py](survey/mutate.py)), each caught by a test:
+- **Mutations** (`survey/mutate.py`, removed on 2026-11-22 and in git history at
+  `080045d`), each caught by a test:
   sentinels left raw; registration by the setters on Gurobi and Xpress; Xpress and
   GLPK offsets dropped; MOSEK validity flags ignored; CPLEX attached on the LP path;
   CPLEX on `LOCAL_PROGRESS`; COPT on `MIPSOL`; SCIP's subscription kept across a

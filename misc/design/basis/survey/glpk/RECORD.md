@@ -4,7 +4,7 @@ Evidence tags: **MEASURED** (probe run here, GLPK 5.0 = /lib/x86_64-linux-gnu/li
 
 Repo state: main @ 04431ca, clean, and nothing in the repo was modified. Branch fix/review-rulings holds the two-tier version work, and GLPK declares no supported_versions there either.
 
-Probe sources (all in this directory):
+Probe sources (in this directory only `probe4` and `probe5`, the factorizer-abort reproductions; `probe.cpp` to `probe3.cpp` and their outputs were removed on 2026-11-22 and are in git history at `6fa228a`):
 - `probe.cpp` -> `probe.out`: sections C, D1-D7, E1-E3, F, G
 - `probe2.cpp` -> `probe2.out`: H1-H5. These cover glp_factorize as a validator, glp_warm_up side effects, term_out, crossed bounds and a time limit stop.
 - `probe3.cpp` -> `probe3.out`: F2 and F3, a stale snapshot written after a later solve, and a bigger basis truncated into a smaller model.

@@ -660,6 +660,19 @@ private:
                                      static_cast<std::ptrdiff_t>(index));
                 });
         }
+        if constexpr(has_remove_constraint<Tested>) {
+            register_mutation(
+                "remove constraint", [this] { return _has_constraints(); },
+                [this] {
+                    const std::size_t index = _rand_index(_constraints.size());
+                    _log(std::format("remove_constraint({})",
+                                     _constraints[index].label));
+                    _tested.remove_constraint(_constraints[index].tested);
+                    _reference.remove_constraint(_constraints[index].reference);
+                    _constraints.erase(_constraints.begin() +
+                                       static_cast<std::ptrdiff_t>(index));
+                });
+        }
         if constexpr(has_modifiable_constraint_rhs<Tested>) {
             register_mutation(
                 "set constraint rhs", [this] { return _has_constraints(); },

@@ -1,6 +1,6 @@
 > The plan as written before the implementation, kept so that the options and
 > evidence behind each ruling letter stay readable. [basis.md](basis.md)
-> records the rulings and what the implementation settled.
+> records the rulings and what the implementation settled. The survey's probe sources and raw outputs were removed on 2026-11-22 and are in git history at `6fa228a`; its records (`survey/<backend>/RECORD.md`) stay, with the few probes they still need.
 
 # LP basis support: design plan
 

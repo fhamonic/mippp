@@ -88,7 +88,7 @@ others describe whole models and stay single-parameter.
 | `qp_model` | `lp_model`, plus `set_quadratic_objective(expr)` (and its `distinct_variables` form) accepting a quadratic expression. `set_objective` stays linear on every model and replaces the whole objective, quadratic part included. |
 | `has_num_nonzeros` | `num_nonzeros()`, the number of coefficients in the constraint matrix. |
 | `has_enumerable_variables` | `variables()`, every live variable once, in increasing id order, as a random-access range whose `std::ranges::size` is `num_variables()`. The range is a snapshot of the call: it holds no reference to the model, lists nothing added later, and still lists a variable removed since, whose handle is then dead. Only that range interface is portable: backends that never remove variables return the lazy range of a bulk addition, the others a `std::vector`. Satisfied by every model, but not part of `lp_model`, so a model written against `lp_model` need not provide it. See [Enumerating the model](../modeling/variables.md#enumerating-the-model). |
-| `has_enumerable_constraints` | `constraints()`, the same for constraints, sized by `num_constraints()`. Satisfied by every model, and not part of `lp_model` either. |
+| `has_enumerable_constraints` | `constraints()`, the same for constraints, sized by `num_constraints()`: a snapshot that still lists a constraint removed since, with a dead handle, and a `std::vector` on the backends that remove rows. Satisfied by every model, and not part of `lp_model` either. |
 
 ## Solve status
 
@@ -184,6 +184,7 @@ Neither the SOS nor the indicator functions require a return type. SOS and indic
 | --- | --- |
 | `has_column_generation` | `add_column(entries, params)` from `(constraint, coefficient)` pairs — see [Column generation](../algorithms/column-generation.md). |
 | `has_remove_variable` | `remove_variable(v)`, `remove_variables(range)`. |
+| `has_remove_constraint` | `remove_constraint(c)`, `remove_constraints(range)`, for linear rows. |
 | `has_mip_start` | `add_mip_start(entries)` from `(variable, value)` pairs. `highs_milp`'s throws `mippp::feature_unavailable_error` on a HiGHS that does not export `Highs_setSparseSolution` (1.7), see [the releases it supports](../solvers/index.md#one-implementation-per-solver-and-the-releases-it-supports). |
 | `has_candidate_solution_callback` | `set_candidate_solution_callback(f)` where `f` takes the backend's `candidate_solution_callback_handle`, whose `get_solution()` returns the candidate indexed by the model's variable handles and `get_solution_value()` its objective value. The candidate is a copy that owns its values: it stays readable after the callback returns, and can be written — see [Branch-and-cut](../algorithms/branch-and-cut.md). |
 | `has_lazy_constraints` | On a callback handle: `add_lazy_constraint(constraint)` and the `distinct_variables` form, taking the model as second parameter (see [above](#concepts-on-callback-handles)). A constraint the candidate satisfies does not reject it. Satisfied by the handles of `gurobi_milp`, `cplex_milp` and `copt_milp`. |

@@ -51,6 +51,7 @@ int CPXaddcols(CPXCENVptr env, CPXLPptr lp, int ccnt, int nzcnt,
                double const * cmatval, double const * lb, double const * ub,
                char ** colname);
 int CPXdelsetcols(CPXCENVptr env, CPXLPptr lp, int * delstat);
+int CPXdelsetrows(CPXCENVptr env, CPXLPptr lp, int * delstat);
 int CPXaddrows(CPXCENVptr env, CPXLPptr lp, int ccnt, int rcnt, int nzcnt,
                double const * rhs, char const * sense, int const * rmatbeg,
                int const * rmatind, double const * rmatval, char ** colname,
@@ -369,6 +370,7 @@ namespace cplex::impl::v1 {
     F(CPXnewcols, newcols)                                           \
     F(CPXaddcols, addcols)                                           \
     F(CPXdelsetcols, delsetcols)                                     \
+    F(CPXdelsetrows, delsetrows)                                     \
     F(CPXaddrows, addrows)                                           \
     F(CPXaddindconstr, addindconstr)                                 \
     F(CPXaddsos, addsos)                                             \

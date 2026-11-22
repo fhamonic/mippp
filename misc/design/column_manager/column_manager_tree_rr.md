@@ -36,10 +36,13 @@ impact, each with a proposal. It is not user documentation.
 package gecot builds against and on this repository's `feat/lp-basis` branch
 as of 2026-10-27. Line numbers below refer to this repository.
 
-**Files next to this note.**
-- [add_after_solve.cpp](add_after_solve.cpp) and
-  [remove_after_solve.cpp](remove_after_solve.cpp) are the two backend probes
-  of §3.
+**Probes.** `add_after_solve.cpp` and `remove_after_solve.cpp`, the two
+backend probes of §2 (L1) and §3 (X1), were removed on 2026-11-22 and are in
+git history (last changed in 9154140). Since X1 every backend throws
+`solve_required_error` there, which
+`LpModelTest.model_changes_invalidate_results`
+(`test/test_suites/lp_model.hpp`, cases `add_column` and `remove_variable`)
+pins.
 
 **The port** is gecot's `tree_rr_cm` algorithm (gecot commits 30a19eb and
 7ea437c), in `include/gecot/solvers/tree_formulation_rr_cm.hpp`.
@@ -251,9 +254,9 @@ removed after the master's last solve.
   - The first version of `tree_rr_cm` used one `manage_columns` call per round.
     On Aude B=5 with `--evict-age 1`, it converged, then failed reading the
     master's solution: `Unable to retrieve attribute 'X'` (Gurobi).
-  - [remove_after_solve.cpp](remove_after_solve.cpp) shows the backends
-    disagree. Removing a nonbasic column after an optimal solve, then
-    reading:
+  - `remove_after_solve.cpp` (removed on 2026-11-22, in git history, last
+    changed in 9154140) showed the backends disagree. Removing a nonbasic
+    column after an optimal solve, then reading:
 
     | Backend | Result |
     |---|---|
@@ -450,7 +453,8 @@ columns twice as fast as the name suggests.
 say what `get_solution()` and `get_solution_value()` return when called
 after a modification and before the next `solve()`. The backends disagree.
 After adding one column to an optimal LP, then reading
-([add_after_solve.cpp](add_after_solve.cpp)):
+(`add_after_solve.cpp`, removed on 2026-11-22, in git history, last changed
+in 9154140):
 
 | Backend | Result |
 |---|---|

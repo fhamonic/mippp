@@ -907,10 +907,20 @@ TYPED_TEST_P(LpModelTest, model_changes_invalidate_results) {
             expect_invalidated_by("remove_variable", [](M & m, V, V y, C) {
                 m.remove_variable(y);
             });
-        if constexpr(has_named_variables<M>)
+        if constexpr(has_remove_constraint<M>)
+            expect_invalidated_by("remove_constraint", [](M & m, V, V, C c) {
+                m.remove_constraint(c);
+            });
+        if constexpr(has_named_variables<M>) {
             expect_invalidated_by("set_variable_name", [](M & m, V x, V, C) {
                 m.set_variable_name(x, "x");
             });
+            expect_invalidated_by("add_named_variables", [](M & m, V, V, C) {
+                m.add_named_variables(
+                    2, [](int i) { return i; },
+                    [](int i) { return std::to_string(i); });
+            });
+        }
         if constexpr(has_named_constraints<M>)
             expect_invalidated_by("set_constraint_name", [](M & m, V, V, C c) {
                 m.set_constraint_name(c, "c");

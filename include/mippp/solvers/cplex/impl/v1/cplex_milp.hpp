@@ -39,9 +39,7 @@ public:
 
 private:
     inline std::size_t _add_binary_variables(const std::size_t & count) {
-        if(_remap_ids) _extend_handle_ids_map(count);
-        const std::size_t handle_ids_begin =
-            _new_var_handle_range(_num_var_native_ids(), count);
+        const std::size_t num_native_ids = _num_var_native_ids();
         tmp_scalars.resize(2 * count);
         std::fill(tmp_scalars.begin(),
                   tmp_scalars.begin() + static_cast<std::ptrdiff_t>(count), 0);
@@ -53,7 +51,7 @@ private:
             env, lp, static_cast<int>(count), nullptr, tmp_scalars.data(),
             tmp_scalars.data() + static_cast<std::ptrdiff_t>(count),
             tmp_types.data(), nullptr));
-        return handle_ids_begin;
+        return _new_var_handle_range(num_native_ids, count);
     }
 
 public:

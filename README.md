@@ -70,7 +70,7 @@ The library exposes the algorithmic hooks that decomposition and cutting-plane m
 - [**Branch-and-cut callbacks**](https://fhamonic.github.io/mippp/algorithms/branch-and-cut/) with lazy constraints — the TSP example in `examples/travelling_salesman_dfj/` adds subtour elimination cuts through a typed callback handle using the same `xsum` syntax as the main model. The same handle takes a corrected candidate back with `add_solution`, which keeps the incumbents of a Benders decomposition, and a second callback on node relaxations takes user cuts.
 - [**Column generation**](https://fhamonic.github.io/mippp/algorithms/column-generation/) via `add_column`, dual values (`get_dual_solution`), and reduced costs (`get_reduced_costs`). A full `column_manager` framework tracks columns across pool and master states, propagates pricing events to per-column properties (reduced cost, primal value, age) through compile-time event dispatch, and activates and evicts columns through plain predicates and selectors — all at zero runtime overhead for unused properties.
 - [**Progress callbacks**](https://fhamonic.github.io/mippp/solving/progress/) that read the incumbent and the bound during a search and can end it, on eight MILP backends.
-- **MIP starts**, **indicator constraints**, and [**in-place model updates**](https://fhamonic.github.io/mippp/solving/updates/) (bound changes, coefficient changes, variable removal). When columns are evicted, solvers compact their internal arrays, invalidating external indices. MIP++ keeps user-facing variable handles stable through a bidirectional handle/native-ID map — but the map is only allocated on the first deletion; models that never remove variables pay nothing beyond a branch prediction.
+- **MIP starts**, **indicator constraints**, and [**in-place model updates**](https://fhamonic.github.io/mippp/solving/updates/) (bound changes, coefficient changes, variable and constraint removal). When columns or rows are removed, solvers compact their internal arrays, invalidating external indices. MIP++ keeps user-facing variable and constraint handles stable through bidirectional handle/native-ID maps, one per kind — but a map is only allocated on the first deletion that leaves a gap; models that never remove anything pay nothing beyond a branch prediction.
 
 
 ### Solve statuses that survive the backend swap
@@ -131,7 +131,7 @@ Full tables (N=100–1000 in steps of 100), per-backend results for nine solvers
 | Clp, SoPlex | ✓ | | |
 | Cbc ([experimental](https://fhamonic.github.io/mippp/solvers/#the-backends)) | | ✓ | |
 
-Per-feature support (duals, reduced costs, callbacks, MIP starts, indicator constraints, variable removal, IIS, …) varies by backend — see the feature matrices in [Choosing a solver](https://fhamonic.github.io/mippp/solvers/).
+Per-feature support (duals, reduced costs, callbacks, MIP starts, indicator constraints, variable and constraint removal, IIS, …) varies by backend — see the feature matrices in [Choosing a solver](https://fhamonic.github.io/mippp/solvers/).
 
 
 ## Is MIP++ for you?

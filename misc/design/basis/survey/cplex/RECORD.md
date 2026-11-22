@@ -12,7 +12,7 @@ Environment
 
   CPLEX declares no `supported_versions` there.
 
-Probe files, all in this directory:
+Probe files, removed on 2026-11-22 and in git history at `6fa228a` (`html2txt.py` was never committed):
 - `probe_basis.cpp`: sections C, D, E, F; run as `./probe_basis C|D|E|F`.
 - `probe_basis2.cpp`: P1-P10.
 - `probe_timelimit.cpp`: P8 with mid-simplex time limits.

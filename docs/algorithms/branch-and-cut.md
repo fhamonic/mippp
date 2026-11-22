@@ -185,7 +185,7 @@ To follow a search rather than steer it, use a [progress callback](../solving/pr
 
 ## Without a callback
 
-On a backend without user cuts, cuts that must be separated on fractional solutions can be added between solves in a **cutting-plane loop** — solve the relaxation, separate, `add_constraint`, solve again, then solve the MILP with the rows in — which needs no callback support at all (see [Re-solving and model updates](../solving/updates.md#adding-and-removing-entities)).
+On a backend without user cuts, cuts that must be separated on fractional solutions can be added between solves in a **cutting-plane loop** — solve the relaxation, separate, `add_constraint`, solve again, then solve the MILP with the rows in — which needs no callback support at all (see [Re-solving and model updates](../solving/updates.md#adding-and-removing-entities)). On backends satisfying `has_remove_constraint`, `remove_constraints` drops the cuts the last solve left slack, which keeps the relaxation small without moving its optimum.
 
 ## Next
 

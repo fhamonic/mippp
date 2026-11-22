@@ -6,7 +6,11 @@ session scratchpad against a copy of `include/` (tree of `feat/lp-basis`,
 [hooks.patch](hooks.patch): `clp_lp`, `cplex_lp` and `xpress_lp` get a global
 hook choosing the routine or the `flags` argument that `solve()` calls, and
 `glpk_lp::model_params` is made public. The other five backends are driven
-through `native_api()` only.
+through `native_api()` only. On 2026-11-22 the probes and outputs that the
+selector superseded were removed (see the output files below). The kept
+probes pass a GCC 15 syntax check against `include/` unpatched, except
+`probe_clp.cpp`, which needs the patch's Clp hunk; its CPLEX and GLPK hunks no
+longer apply.
 
 Build and run (one binary per backend, `-ldl` for the extra symbols resolved
 with `dlopen(library_path(), RTLD_NOLOAD)`):
@@ -46,19 +50,26 @@ backend, each on a fresh model with a 10 s time limit where the model has one:
 | GLPK | system `libglpk.so`, 5.0 | |
 | SoPlex | 7.1.3 (scipoptsuite 9.2.1) | |
 | HiGHS | 1.15.1 local build | knobs at 1.7.2 and 1.10.0 read from git tags |
-| Gurobi | 12.0.1 (full), 11.0.3 and 13.0.2 (`out_gurobi_<ver>.txt`) | 10.x not installed |
+| Gurobi | 12.0.1 (full), 11.0.3 and 13.0.2 (`out_gurobi_<ver>.txt`, an earlier version of the probe, removed on 2026-11-22 and in git history at 080045d: 13.0.2 gave the statuses of 12.0.1, PDHG included; 11.0.3 refused `Method` 6, and its barrier without crossover left the infeasible LP `infeasible_or_unbounded`, which the refiner of that day, re-solving under the same `Method`, failed to decide) | 10.x not installed |
 | CPLEX | 22.1.2 Community | |
 | Xpress | 47.01 and 45.01 | |
-| COPT | 8.0 | 7.2.5 refuses the license here (`out_copt_72.txt`) |
+| COPT | 8.0 | 7.2.5 refuses the license here (`out_copt_72.txt`, removed on 2026-11-22, in git history at 080045d) |
 | MOSEK | 11.0 | |
 
 ## Output files
 
-- `out_<backend>.txt`: the final run, with the `lp_status` instances.
+- `out_<backend>.txt`: the final run, with the `lp_status` instances. Kept,
+  with their probes, for Clp, HiGHS, Gurobi and SoPlex: the evidence of what
+  the docs say those solvers get wrong or ignore. The CPLEX, Xpress, GLPK and
+  MOSEK probes and outputs, and the COPT sweep (`probe_copt.cpp`), which the
+  selector and its tests superseded, were removed on 2026-11-22 and are in git
+  history (080045d).
 - `out_gurobi_12.txt`, `out_xpress_47.txt`, `out_copt_80.txt`: earlier runs of
-  the same probes before the suite instances were added; the Xpress one prints
-  `LPSTATUS`, `SOLSTATUS`, `STOPSTATUS` and `SOLVESTATUS`.
-- `out_copt.txt` stops at `LpMethod 6 PDLP`: the process died of SIGFPE.
+  the same probes before the suite instances were added, removed on
+  2026-11-22 and in git history (080045d), as is `out_xpress_45.txt`, whose
+  45.01 run differs from 47.01 only under `DEFAULTALG`, as the plan says.
+- `out_copt.txt` (removed, see above) stopped at `LpMethod 6 PDLP`: the
+  process died of SIGFPE.
   [probe_copt_pdlp.cpp](probe_copt_pdlp.cpp) runs one suite instance per
   process: instances 0 to 3 pass, instance 4 (`max_infeasible`) dumps core,
   every time.
@@ -72,9 +83,9 @@ backend, each on a fresh model with a 10 s time limit where the model has one:
   pdlp off: solve ok status=unknown model_status=15 primal_sol=2 dual_sol=1 ipm=0
   ```
 
-- [probe_defaults.cpp](probe_defaults.cpp): HiGHS `solver=simplex` with
-  `simplex_strategy` 0, 1 and 4, and the native defaults of fresh models.
-  Output, not kept as a file:
+- `probe_defaults.cpp` (removed on 2026-11-22, in git history at 080045d):
+  HiGHS `solver=simplex` with `simplex_strategy` 0, 1 and 4, and the native
+  defaults of fresh models. Output, not kept as a file:
 
   ```
   highs fresh: simplex_strategy=1
@@ -92,6 +103,8 @@ backend, each on a fresh model with a 10 s time limit where the model has one:
 ## Pitfalls met
 
 - `pkill -f run_all.sh` matched the shell running it: kill probes by PID.
+  `run_all.sh`, which ran the nine probes, was removed on 2026-11-22 and is in
+  git history (080045d).
 - SoPlex's counts are equal for `ALGORITHM` 0 and 1 under every
   representation; the parameter reads back as written. SoPlex maps it to its
   entering or leaving type (`soplex.hpp:8404-8418` in 9.2.1); no probe here

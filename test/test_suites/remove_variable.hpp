@@ -2,7 +2,11 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <cstddef>
+#include <map>
 #include <ranges>
+#include <utility>
 #include <vector>
 
 #include "mippp/linear_constraint.hpp"
@@ -451,7 +455,7 @@ TYPED_TEST_P(RemoveVariableTest, remove_addlazy_distinct_variables_solve) {
     });
 }
 
-// A tail removal keeps the identity mapping on HiGHS and Gurobi, and the
+// A tail removal keeps the identity mapping, and the
 // perforating one then switches to remapped ids.
 TYPED_TEST_P(RemoveVariableTest, enumeration_skips_removed_variables) {
     this->SkipOnLicenseError([this]() {
@@ -549,6 +553,59 @@ TYPED_TEST_P(RemoveVariableTest, snapshots_survive_later_removals) {
     });
 }
 
+// A view taken before a removal still pairs each surviving column with its
+// own coefficient: resolved when iterated, the pairs would follow the native
+// positions the removal shifted.
+TYPED_TEST_P(RemoveVariableTest, views_keep_their_pairs_across_a_removal) {
+    this->SkipOnLicenseError([this]() {
+        using namespace operators;
+        using M = typename TestFixture::model_type;
+        const auto coefficients_of = [](auto && terms) {
+            std::map<std::size_t, double> coefficients;
+            for(auto && [v, coef] : terms) coefficients[v.uid()] += coef;
+            return coefficients;
+        };
+        if constexpr(has_readable_objective<M>) {
+            auto model = this->new_model();
+            auto xs = model.add_variables(4);
+            model.set_objective(xs[0] + 2 * xs[1] + 3 * xs[2] + 4 * xs[3]);
+            auto objective = model.get_objective();
+            model.remove_variable(xs[0]);
+            const auto read = coefficients_of(objective.linear_terms());
+            for(std::size_t j = 1; j < 4; ++j)
+                EXPECT_NEAR(read.at(xs[j].uid()), static_cast<double>(j + 1),
+                            TEST_EPSILON);
+        }
+        if constexpr(has_readable_constraint_lhs<M>) {
+            auto model = this->new_model();
+            auto xs = model.add_variables(4);
+            auto c = model.add_constraint(
+                xs[0] + 2 * xs[1] + 3 * xs[2] + 4 * xs[3] <= 10);
+            auto lhs = model.get_constraint_lhs(c);
+            model.remove_variable(xs[0]);
+            const auto read = coefficients_of(lhs);
+            for(std::size_t j = 1; j < 4; ++j)
+                EXPECT_NEAR(read.at(xs[j].uid()), static_cast<double>(j + 1),
+                            TEST_EPSILON);
+        }
+        if constexpr(has_readable_quadratic_objective<M>) {
+            auto model = this->new_model();
+            auto xs = model.add_variables(4);
+            model.set_quadratic_objective(xs[1] * xs[1] + 2 * xs[2] * xs[3] +
+                                          xs[0] * xs[3]);
+            auto objective = model.get_quadratic_objective();
+            model.remove_variable(xs[0]);
+            std::map<std::pair<std::size_t, std::size_t>, double> read;
+            for(auto && [v1, v2, coef] : objective.quadratic_terms()) {
+                const std::size_t a = v1.uid(), b = v2.uid();
+                read[{std::min(a, b), std::max(a, b)}] += coef;
+            }
+            EXPECT_NEAR(read.at({xs[1].uid(), xs[1].uid()}), 1.0, TEST_EPSILON);
+            EXPECT_NEAR(read.at({xs[2].uid(), xs[3].uid()}), 2.0, TEST_EPSILON);
+        }
+    });
+}
+
 REGISTER_TYPED_TEST_SUITE_P(
     RemoveVariableTest, remove_solve, solve_remove_solve, remove_addvar_solve,
     solve_remove_addvar_solve, remove_addcol_solve, solve_remove_addcol_solve,
@@ -560,6 +617,6 @@ REGISTER_TYPED_TEST_SUITE_P(
     enumeration_lists_recycled_ids_in_order,
     solution_reads_every_enumerated_variable,
     removing_every_enumerated_variable_empties_the_model,
-    snapshots_survive_later_removals);
+    snapshots_survive_later_removals, views_keep_their_pairs_across_a_removal);
 
 }  // namespace mippp

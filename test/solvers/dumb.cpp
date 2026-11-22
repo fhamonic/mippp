@@ -17,6 +17,7 @@ INSTANTIATE_TEST(Dumb, NamedVariablesTest, dumb_lp_test);
 INSTANTIATE_TEST(Dumb, ReadableConstraintsTest, dumb_lp_test);
 INSTANTIATE_TEST(Dumb, ReadableConstraintBoundsTest, dumb_lp_test);
 INSTANTIATE_TEST(Dumb, AddColumnTest, dumb_lp_test);
+INSTANTIATE_TEST(Dumb, RemoveConstraintTest, dumb_lp_test);
 INSTANTIATE_TEST(Dumb, RemoveVariableTest, dumb_lp_test);
 INSTANTIATE_TEST(Dumb, DualSolutionTest, dumb_lp_test);
 INSTANTIATE_TEST(Dumb, LpStatusTest, dumb_lp_test);

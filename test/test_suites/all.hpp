@@ -208,6 +208,7 @@ struct model_test : public ::testing::Test {
 #include "readable_quadratic_objective.hpp"
 #include "readable_variables_bounds.hpp"
 #include "reduced_costs.hpp"
+#include "remove_constraint.hpp"
 #include "remove_variable.hpp"
 #include "solution_injection.hpp"
 #include "sudoku.hpp"

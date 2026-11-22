@@ -1,0 +1,47 @@
+##### devel var_after_var
+x0 'a'
+terminate called after throwing an instance of 'std::logic_error'
+  what():  basic_string::_M_construct null not valid
+timeout: the monitored command dumped core
+##### exit 134
+##### devel row_after_var
+timeout: the monitored command dumped core
+##### exit 139
+##### devel row_after_row
+c0 'a'
+c2 ''
+done
+##### exit 0
+##### devel recycled_var
+y id 1, name ''
+x2 ''
+done
+##### exit 0
+##### devel named_then_added
+c3 'R0000003'
+c2 'R0000002'
+done
+##### exit 0
+##### 1.17.11 var_after_var
+x0 'a'
+timeout: the monitored command dumped core
+##### exit 139
+##### 1.17.11 row_after_var
+timeout: the monitored command dumped core
+##### exit 139
+##### 1.17.11 row_after_row
+c0 'a'
+terminate called after throwing an instance of 'std::bad_alloc'
+  what():  std::bad_alloc
+timeout: the monitored command dumped core
+##### exit 134
+##### 1.17.11 recycled_var
+y id 1, name ''
+x2 ''
+done
+##### exit 0
+##### 1.17.11 named_then_added
+c3 'R0000003'
+c2 'R0000002'
+done
+##### exit 0

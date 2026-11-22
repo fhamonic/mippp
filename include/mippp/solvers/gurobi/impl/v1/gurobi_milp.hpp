@@ -39,7 +39,6 @@ private:
         check(GRB->addvars(model, static_cast<int>(count), 0, nullptr, nullptr,
                            nullptr, nullptr, nullptr, nullptr, tmp_types.data(),
                            nullptr));
-        if(_remap_ids) _extend_handle_ids_map(count);
         const std::size_t handle_ids_begin =
             _new_var_handle_range(_num_var_native_ids, count);
         _num_var_native_ids += count;

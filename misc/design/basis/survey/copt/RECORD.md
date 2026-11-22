@@ -1,10 +1,10 @@
 # COPT LP basis survey (copt_lp)
 
-Tags: MEASURED = a probe in this directory, DOCUMENTED = vendor header/manual or repo source (path:line), INFERRED = reasoning.
+Tags: MEASURED = a probe of this survey (removed, see below), DOCUMENTED = vendor header/manual or repo source (path:line), INFERRED = reasoning.
 
 Environment: COPT 8.0.5 (`/home/plaiseek/Softwares/solvers/copt80/lib/libcopt.so`, pinned with `MIPPP_COPT_LIBRARY`). COPT 7.2.5 was not run (licence refused); its symbols were checked with `nm -D`.
 
-Probe sources (all built with MIP++ `copt_lp`, native calls through `native_api()` / `native_model()`, dlsym for undeclared symbols):
+Probe sources and outputs, removed on 2026-11-22 and in git history at `6fa228a` (the `doc_*.txt` dumps were never committed); all built with MIP++ `copt_lp`, native calls through `native_api()` / `native_model()`, dlsym for undeclared symbols:
 - `probe_basis.cpp` -> `out_80.txt`: sections C (row convention under 11 algorithm configs), D (availability), E (warm start, settings, invalid bases), F (extended / partial).
 - `probe_basis2.cpp` -> `out2_80.txt`: stored status after bound edits, compute_iis / Reset, SetBasis on a solved model, TimeLimit=0 on a warm basis, BarIterLimit stop, code histograms after crossover, free row, rows-free model.
 - `probe_basis3.cpp` -> `out3_80.txt`: when a basis exists before any solve, an infeasible LP that simplex has to detect, solution reads after SetBasis.

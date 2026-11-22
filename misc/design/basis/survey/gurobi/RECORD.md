@@ -7,7 +7,7 @@ Gurobi 10 is inside `validated_versions` but is not installed here, so every 10.
 Repo state: local `main` = 04431ca is 13 commits behind `origin/main` (= `fix/review-rulings`).
 `feature_unavailable_error` and `supported_versions` exist only on `origin/main`.
 
-## Probe files (all in this directory)
+## Probe files (removed on 2026-11-22, in git history at `6fa228a`)
 
 - `basis_probe.cpp`: one binary with sections P C D E F G H I J (`./basis_probe <section>` or `all`).
   It builds every model through MIP++ `gurobi_lp`, reaches the native calls through

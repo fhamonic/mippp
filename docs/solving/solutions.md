@@ -89,6 +89,8 @@ auto duals = model.get_dual_solution();
 double y = duals[capacity_row];
 ```
 
+Like the solution, the duals are a snapshot of the solve: they cover the constraints that existed then, those [removed](updates.md#adding-and-removing-entities) since included, and a constraint added later may reuse a removed one's id and read its value.
+
 Combined with [constraint families](../modeling/expressions.md#constraint-families), which stay callable by key, this gives dual prices directly in the problem's coordinates — the interface decomposition algorithms need:
 
 ```cpp

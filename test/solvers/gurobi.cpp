@@ -2,6 +2,7 @@
 
 #include <concepts>
 #include <ranges>
+#include <stdexcept>
 #include <utility>
 #include <variant>
 
@@ -44,6 +45,7 @@ INSTANTIATE_TEST(Gurobi_lp, ModifiableVariablesBoundsTest, gurobi_lp_test);
 INSTANTIATE_TEST(Gurobi_lp, NamedVariablesTest, gurobi_lp_test);
 INSTANTIATE_TEST(Gurobi_lp, NamedConstraintsTest, gurobi_lp_test);
 INSTANTIATE_TEST(Gurobi_lp, AddColumnTest, gurobi_lp_test);
+INSTANTIATE_TEST(Gurobi_lp, RemoveConstraintTest, gurobi_lp_test);
 INSTANTIATE_TEST(Gurobi_lp, RemoveVariableTest, gurobi_lp_test);
 INSTANTIATE_TEST(Gurobi_lp, ReadableConstraintsTest, gurobi_lp_test);
 INSTANTIATE_TEST(Gurobi_lp, ReadableConstraintBoundsTest, gurobi_lp_test);
@@ -109,6 +111,7 @@ INSTANTIATE_TEST(Gurobi_milp, ModifiableVariablesBoundsTest, gurobi_milp_test);
 INSTANTIATE_TEST(Gurobi_milp, NamedVariablesTest, gurobi_milp_test);
 INSTANTIATE_TEST(Gurobi_milp, NamedConstraintsTest, gurobi_milp_test);
 INSTANTIATE_TEST(Gurobi_milp, AddColumnTest, gurobi_milp_test);
+INSTANTIATE_TEST(Gurobi_milp, RemoveConstraintTest, gurobi_milp_test);
 INSTANTIATE_TEST(Gurobi_milp, RemoveVariableTest, gurobi_milp_test);
 INSTANTIATE_TEST(Gurobi_milp, ReadableConstraintsTest, gurobi_milp_test);
 INSTANTIATE_TEST(Gurobi_milp, ReadableConstraintBoundsTest, gurobi_milp_test);
@@ -505,6 +508,27 @@ TEST_F(gurobi_milp_test, compute_iis_keeps_a_default_forcing_attribute) {
     const auto iis = model.compute_iis();
     EXPECT_TRUE(outcome_is<iis_outcome::irreducible>(iis.get_outcome()));
     EXPECT_EQ(read_int_attribute(model, "IISGenConstrForce", 0), -1);
+}
+
+// The terms of a row are read while it is added, and they may come from user
+// code that throws.
+TEST_F(gurobi_lp_test, a_row_whose_terms_throw_is_not_counted) {
+    SkipOnLicenseError([this]() {
+        using namespace operators;
+        auto model = new_model();
+        auto x = model.add_variable();
+        const auto throwing_term = [&](int i) {
+            if(i == 1) throw std::runtime_error("user code");
+            return x;
+        };
+        EXPECT_THROW(model.add_constraint(
+                         xsum(std::views::iota(0, 2), throwing_term) <= 1),
+                     std::runtime_error);
+        EXPECT_EQ(model.num_constraints(), 0u);
+        const auto c = model.add_constraint(x <= 2);
+        EXPECT_EQ(model.native_id(c), 0);
+        EXPECT_NEAR(model.get_constraint_rhs(c), 2.0, TEST_EPSILON);
+    });
 }
 
 // The removal shifts the native ids the indicator and the answer are

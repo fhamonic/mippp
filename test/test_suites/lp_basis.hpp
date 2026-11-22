@@ -176,6 +176,24 @@ struct live_only_basis {
     }
 };
 
+// The same for rows.
+template <typename B, typename Constraint>
+struct live_rows_only_basis {
+    const B * basis;
+    std::vector<Constraint> live;
+    bool * read_a_dead_constraint;
+    auto get_status(Constraint c) const {
+        if(std::ranges::none_of(live, [&](Constraint d) { return d == c; }))
+            *read_a_dead_constraint = true;
+        return basis->get_status(c);
+    }
+    template <typename Variable>
+        requires(!std::same_as<Variable, Constraint>)
+    auto get_status(Variable v) const {
+        return basis->get_status(v);
+    }
+};
+
 // every entity basic: one basic per entity, far more than the rows
 struct all_basic {
     template <typename Handle>
@@ -604,6 +622,73 @@ TYPED_TEST_P(LpBasisWarmStartTest, never_reads_a_removed_variable) {
     }
 }
 
+// The removed row is slack at the optimum, so the basis without it is an
+// optimal basis of the smaller model; the rows after it have moved down a
+// native index.
+TYPED_TEST_P(LpBasisWarmStartTest,
+             follows_constraint_handles_across_a_row_removal) {
+    using M = typename TestFixture::model_type;
+    if constexpr(!has_remove_constraint<M> || !has_iteration_limit<M>) {
+        GTEST_SKIP() << "no remove_constraint or no iteration limit";
+    } else {
+        this->SkipOnLicenseError([this]() {
+            auto a = this->new_model();
+            lp_basis_cases::build_dense(a);
+            a.solve();
+            ASSERT_TRUE(is_a<status::optimal>(a.get_status()));
+            const auto basis = a.get_basis();
+            const auto rows_a = a.constraints();
+            const auto removed =
+                std::find_if(rows_a.begin(), rows_a.end() - 1, [&](auto c) {
+                    return lp_basis_cases::is_basic(basis.get_status(c));
+                });
+            ASSERT_NE(removed, rows_a.end() - 1);
+            const auto index =
+                static_cast<std::size_t>(removed - rows_a.begin());
+
+            auto b = this->new_model();
+            lp_basis_cases::build_dense(b);
+            const auto rows_b = b.constraints();
+            b.remove_constraint(rows_b[index]);
+            b.set_basis(basis);
+            TestFixture::limit_to_one_iteration(b);
+            b.solve();
+            ASSERT_TRUE(is_a<status::optimal>(b.get_status()));
+            ASSERT_NEAR(b.get_solution_value(), a.get_solution_value(),
+                        lp_basis_cases::tolerance(a.get_solution_value()));
+            const auto read = b.get_basis();
+            for(std::size_t i = 0; i < rows_b.size(); ++i) {
+                if(i == index) continue;
+                ASSERT_EQ(read.get_status(rows_b[i]).index(),
+                          basis.get_status(rows_a[i]).index());
+            }
+        });
+    }
+}
+
+TYPED_TEST_P(LpBasisWarmStartTest, never_reads_a_removed_constraint) {
+    using M = typename TestFixture::model_type;
+    if constexpr(!has_remove_constraint<M>) {
+        GTEST_SKIP() << "no remove_constraint";
+    } else {
+        this->SkipOnLicenseError([this]() {
+            auto model = this->new_model();
+            lp_basis_cases::build_dense(model);
+            model.solve();
+            const auto basis = model.get_basis();
+            model.remove_constraint(model.constraints()[3]);
+            bool read_a_dead_constraint = false;
+            const auto live = model.constraints();
+            model.set_basis(lp_basis_cases::live_rows_only_basis<
+                            decltype(basis), model_constraint_t<M>>{
+                &basis, {live.begin(), live.end()}, &read_a_dead_constraint});
+            ASSERT_FALSE(read_a_dead_constraint);
+            model.solve();
+            ASSERT_TRUE(is_a<status::optimal>(model.get_status()));
+        });
+    }
+}
+
 REGISTER_TYPED_TEST_SUITE_P(
     LpBasisWarmStartTest, starts_an_identical_model_at_the_optimum,
     extends_a_basis_to_entities_added_later,
@@ -611,6 +696,8 @@ REGISTER_TYPED_TEST_SUITE_P(
     accepts_a_basis_of_the_callers_making, set_basis_resets_the_status,
     an_invalid_basis_still_solves, replaces_the_basis_of_a_solved_model,
     survives_the_removal_of_a_nonbasic_column, follows_handles_across_a_removal,
-    never_reads_a_removed_variable);
+    never_reads_a_removed_variable,
+    follows_constraint_handles_across_a_row_removal,
+    never_reads_a_removed_constraint);
 
 }  // namespace mippp

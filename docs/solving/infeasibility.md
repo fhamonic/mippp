@@ -301,7 +301,7 @@ Call `solve()` again before reading a solution, as the workshop's remedy does.
 
 ## A snapshot of the model as it was
 
-A snapshot is computed once, when the call returns, and later changes to the model do not reach it. It is keyed by handle id: the handles of entities that remain keep their answers after a `remove_variable`, but a variable added later may reuse a removed variable's id, and would then read the removed variable's entry. Compute a new IIS after changing the model.
+A snapshot is computed once, when the call returns, and later changes to the model do not reach it. It is keyed by handle id: the handles of entities that remain keep their answers after a `remove_variable` or a `remove_constraint`, but an entity added later may reuse a removed one's id, and would then read the removed entity's entry. Compute a new IIS after changing the model.
 
 ## Support by model
 

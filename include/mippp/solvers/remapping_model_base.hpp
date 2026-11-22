@@ -3,31 +3,33 @@
 #include <algorithm>
 #include <concepts>
 #include <cstddef>
-#include <optional>
 #include <ranges>
 #include <utility>
 #include <vector>
 
+#include "mippp/detail/id_remapper.hpp"
 #include "mippp/solvers/model_base.hpp"
 
 namespace mippp {
 
+// The base of the backends that delete columns and rows natively. A model
+// starts with handle ids equal to native indices and pays for a translation
+// only once a removal perforates the numbering, for columns and rows apart
+// (detail::id_remapper).
 template <std::integral Index, std::floating_point Scalar>
 class remapping_model_base : protected model_base<Index, Scalar> {
 protected:
     using typename model_base<Index, Scalar>::variable;
     using typename model_base<Index, Scalar>::constraint;
+    using model_base<Index, Scalar>::tmp_indices;
     using model_base<Index, Scalar>::_register_raw_entries;
     using model_base<Index, Scalar>::_register_coalescing_entries;
 
-    std::vector<variable> _var_handles_to_delete;
-    std::vector<variable> _free_var_handles;
-    std::vector<Index> _native_ids_map;
-    std::vector<Index> _handle_ids_map;
-    bool _remap_ids;
+    detail::id_remapper<variable, Index> _column_ids;
+    detail::id_remapper<constraint, Index> _row_ids;
 
     [[nodiscard]] explicit remapping_model_base()
-        : model_base<Index, Scalar>(), _remap_ids(false) {}
+        : model_base<Index, Scalar>() {}
 
     constexpr remapping_model_base(const remapping_model_base &) = default;
     constexpr remapping_model_base(remapping_model_base &&) = default;
@@ -37,107 +39,116 @@ protected:
     constexpr remapping_model_base & operator=(remapping_model_base && other) =
         default;
 
-    Index _native_id(const variable variable_handle) const {
-        if(!_remap_ids) return variable_handle.id();
-        return _native_ids_map[static_cast<std::size_t>(variable_handle.id())];
+    Index _native_id(const variable v) const noexcept {
+        return _column_ids.native(v);
     }
-    variable _var_handle(const Index native_id) const {
-        if(!_remap_ids) return variable(native_id);
-        return variable(_handle_ids_map[static_cast<std::size_t>(native_id)]);
+    variable _var_handle(const Index native_id) const noexcept {
+        return _column_ids.handle(native_id);
     }
-    // _native_id as it is now, for the result snapshots to resolve their
-    // handles with: a removal moves native ids, so a snapshot resolving
-    // through _native_id after one reads another variable's value.
-    auto _frozen_native_id() const {
-        std::optional<std::vector<Index>> map;
-        if(_remap_ids) map = _native_ids_map;
-        return [map = std::move(map)](const variable v) -> Index {
-            if(!map) return v.id();
-            return (*map)[static_cast<std::size_t>(v.id())];
-        };
+    auto _frozen_native_id() const { return _column_ids.frozen(); }
+    // For the views that pair the coefficients they copied with handles:
+    // resolved when iterated, the handles would be those of the columns a
+    // later removal moved to the copied positions.
+    auto _frozen_var_handle() const { return _column_ids.frozen_handles(); }
+    // native column indices turned into handle ids, in place
+    void _to_var_handle_ids(Index * const ids, const std::size_t count) const {
+        if(!_column_ids.remapped()) return;
+        for(std::size_t i = 0; i < count; ++i)
+            ids[i] = _column_ids.handle(ids[i]).id();
     }
-
-    void _extend_handle_ids_map(const std::size_t count) {
-        _handle_ids_map.resize(_handle_ids_map.size() + count);
-    }
-    void _shrink_handle_ids_map(const std::size_t count) {
-        _handle_ids_map.resize(_handle_ids_map.size() - count);
-    }
-
-    variable _new_var_handle(const Index new_native_id) {
-        if(!_remap_ids) return variable(new_native_id);
-        Index new_handle_id;
-        if(_free_var_handles.empty()) {
-            new_handle_id = static_cast<Index>(_native_ids_map.size());
-            _native_ids_map.push_back(new_native_id);
-        } else {
-            new_handle_id = _free_var_handles.back().id();
-            _free_var_handles.pop_back();
-            _native_ids_map[static_cast<std::size_t>(new_handle_id)] =
-                new_native_id;
-        }
-        _handle_ids_map[static_cast<std::size_t>(new_native_id)] =
-            new_handle_id;
-        return variable(new_handle_id);
-    }
-    // Walks native ids, which are dense: through _native_id, handle ids
-    // would read the stale entries of removed handles.
     std::vector<variable> _live_variables(
         const std::size_t num_native_ids) const {
-        std::vector<variable> live;
-        live.reserve(num_native_ids);
-        for(std::size_t i = 0; i < num_native_ids; ++i)
-            live.emplace_back(_var_handle(static_cast<Index>(i)));
-        // a lambda, not &variable::id: GCC's -O3 inlining of the
-        // member-pointer projection trips -Warray-bounds
-        if(_remap_ids)
-            std::ranges::sort(live, {},
-                              [](const variable v) { return v.id(); });
-        return live;
+        return _column_ids.live(num_native_ids);
     }
-    // Once ids are remapped, _native_ids_map has one entry per handle id ever
-    // issued, free ones included: a table sized by the native count would
-    // drop the handles above it.
     std::size_t _handle_id_bound(
         const std::size_t num_native_ids) const noexcept {
-        return _remap_ids ? _native_ids_map.size() : num_native_ids;
+        return _column_ids.id_bound(num_native_ids);
+    }
+    // after the native addition, see detail::id_remapper
+    variable _new_var_handle(const Index new_native_id) {
+        return _column_ids.issue_one(new_native_id);
     }
     std::size_t _new_var_handle_range(const std::size_t num_native_ids,
                                       const std::size_t count) {
-        if(!_remap_ids) return num_native_ids;
-        const std::size_t new_handle_ids_begin = _native_ids_map.size();
-        for(std::size_t i = 0; i < count; ++i) {
-            _native_ids_map.emplace_back(
-                static_cast<Index>(num_native_ids + i));
-            _handle_ids_map[num_native_ids + i] =
-                static_cast<Index>(new_handle_ids_begin + i);
-        }
-        return new_handle_ids_begin;
+        return _column_ids.issue_range(num_native_ids, count);
     }
 
+    Index _native_id(const constraint c) const noexcept {
+        return _row_ids.native(c);
+    }
+    constraint _constr_handle(const Index native_id) const noexcept {
+        return _row_ids.handle(native_id);
+    }
+    auto _frozen_native_row_id() const { return _row_ids.frozen(); }
+    std::vector<constraint> _live_constraints(
+        const std::size_t num_native_ids) const {
+        return _row_ids.live(num_native_ids);
+    }
+    std::size_t _row_handle_id_bound(
+        const std::size_t num_native_ids) const noexcept {
+        return _row_ids.id_bound(num_native_ids);
+    }
+    constraint _new_constr_handle(const Index new_native_id) {
+        return _row_ids.issue_one(new_native_id);
+    }
+    std::size_t _new_constr_handle_range(const std::size_t num_native_ids,
+                                         const std::size_t count) {
+        return _row_ids.issue_range(num_native_ids, count);
+    }
+
+    // tmp_indices becomes the sorted native indices of `entities`, each once:
+    // a repeat makes HiGHS reject the whole set, while Gurobi deletes one
+    // entity for it and the tables would drop two.
+    template <typename Remapper, std::ranges::range R>
+    void _sorted_native_ids(const Remapper & ids, R && entities) {
+        tmp_indices.resize(0);
+        for(auto && e : entities) tmp_indices.emplace_back(ids.native(e));
+        std::ranges::sort(tmp_indices);
+        const auto repeats = std::ranges::unique(tmp_indices);
+        tmp_indices.erase(repeats.begin(), repeats.end());
+    }
+
+private:
+    template <bool raw, typename Remapper, typename Entries>
+    void _register_remapped_entries(const Remapper & ids, Entries && entries) {
+        const Index * const native_ids = ids.native_table();
+        const auto native_id = [native_ids](auto && e) {
+            return *(native_ids + static_cast<std::ptrdiff_t>(e.id()));
+        };
+        if constexpr(raw) {
+            if(native_ids == nullptr)
+                _register_raw_entries(std::forward<Entries>(entries));
+            else
+                _register_raw_entries(std::forward<Entries>(entries),
+                                      native_id);
+        } else {
+            if(native_ids == nullptr)
+                _register_coalescing_entries(std::forward<Entries>(entries));
+            else
+                _register_coalescing_entries(std::forward<Entries>(entries),
+                                             native_id);
+        }
+    }
+
+protected:
     template <bool raw, std::ranges::range Entries>
         requires linear_term<std::ranges::range_value_t<Entries>> &&
                  std::same_as<linear_term_variable_t<
                                   std::ranges::range_value_t<Entries>>,
                               variable>
     void _register_variables_entries(Entries && entries) {
-        const auto native_id = [native_ids =
-                                    _native_ids_map.data()](auto && e) {
-            return *(native_ids + static_cast<std::ptrdiff_t>(e.id()));
-        };
-        if constexpr(raw) {
-            if(!_remap_ids)
-                _register_raw_entries(std::forward<Entries>(entries));
-            else
-                _register_raw_entries(std::forward<Entries>(entries),
-                                      native_id);
-        } else {
-            if(!_remap_ids)
-                _register_coalescing_entries(std::forward<Entries>(entries));
-            else
-                _register_coalescing_entries(std::forward<Entries>(entries),
-                                             native_id);
-        }
+        _register_remapped_entries<raw>(_column_ids,
+                                        std::forward<Entries>(entries));
+    }
+    // hides model_base's, which writes handle ids as native rows
+    template <bool raw, std::ranges::range Entries>
+        requires linear_term<std::ranges::range_value_t<Entries>> &&
+                 std::same_as<linear_term_variable_t<
+                                  std::ranges::range_value_t<Entries>>,
+                              constraint>
+    void _register_constraints_entries(Entries && entries) {
+        _register_remapped_entries<raw>(_row_ids,
+                                        std::forward<Entries>(entries));
     }
 };
 

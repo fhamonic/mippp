@@ -112,8 +112,11 @@ public:
 private:
     struct hessian_data {
         std::vector<HighsInt> start;
+        // handle ids, not native column indices
         std::vector<HighsInt> index;
         std::vector<double> value;
+        // the handle id of each native column, empty while they are equal
+        std::vector<HighsInt> column_handles;
     };
 
 public:
@@ -149,11 +152,17 @@ public:
                 q->index.data(), q->value.data(),
                 indices + num_vars + 1 + num_nz));
             q->start[num_vars] = h_nz;
+            _to_var_handle_ids(q->index.data(), q->index.size());
+        }
+        if(_column_ids.remapped()) {
+            q->column_handles.resize(num_vars);
+            for(std::size_t i = 0; i < num_vars; ++i)
+                q->column_handles[i] = _var_handle(static_cast<index>(i)).id();
         }
         return quadratic_expression_view(
             std::views::join(std::views::transform(
                 std::views::iota(index{0}, static_cast<index>(num_vars)),
-                [this, q](index i) {
+                [q](index i) {
                     return std::views::transform(
                         std::views::filter(
                             std::views::iota(
@@ -163,12 +172,17 @@ public:
                                 return q->value[static_cast<std::size_t>(k)] !=
                                        0.0;
                             }),
-                        [this, q, i](HighsInt k) {
-                            const HighsInt j =
+                        [q, i](HighsInt k) {
+                            const HighsInt hi =
+                                q->column_handles.empty()
+                                    ? i
+                                    : q->column_handles
+                                          [static_cast<std::size_t>(i)];
+                            const HighsInt hj =
                                 q->index[static_cast<std::size_t>(k)];
                             return std::make_tuple(
-                                _var_handle(i), _var_handle(j),
-                                (i == j ? 0.5 : 1.0) *
+                                variable(hi), variable(hj),
+                                (hi == hj ? 0.5 : 1.0) *
                                     q->value[static_cast<std::size_t>(k)]);
                         });
                 })),
@@ -296,7 +310,11 @@ public:
         auto solution = std::make_unique_for_overwrite<double[]>(num_constrs);
         check(Highs->getSolution(model, nullptr, nullptr, nullptr,
                                  solution.get()));
-        return constraint_mapping(std::move(solution));
+        return constraint_mapping(
+            [native_id = _frozen_native_row_id(),
+             solution = std::move(solution)](const constraint & c) {
+                return *(solution.get() + native_id(c));
+            });
     }
 };
 

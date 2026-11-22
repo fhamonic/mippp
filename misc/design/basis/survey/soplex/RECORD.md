@@ -241,7 +241,7 @@ a basic column must be written together with a nonbasic row partner.
 
 ## Probe sources and outputs
 
-* probe_basis.cpp -> out_713.txt (7.1.3), out_604.txt (6.0.4), err_713.txt (SoPlex stderr: syntax errors)
+* probe_basis.cpp -> out_713.txt (7.1.3), out_604.txt (6.0.4), err_713.txt (SoPlex stderr: syntax errors); out_713.txt and err_713.txt were removed on 2026-11-22 and are in git history at `6fa228a`
 * probe_missing_file.cpp -> out_missing_file.txt
 * probe_name_limit.cpp -> out_name_limit.txt
 * probe_scaling.cpp -> out_scaling.txt

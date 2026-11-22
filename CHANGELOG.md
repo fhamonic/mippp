@@ -74,6 +74,14 @@ All notable changes to MIP++ are recorded in this file. The format follows
   and any other does not compile. The getter reads the solver's own
   parameters, and answers `other` for a native setting no tag names. See
   [LP algorithm](docs/solving/status-and-limits.md#lp-algorithm).
+- **Row removal.** `remove_constraint(c)` and `remove_constraints(range)`,
+  behind `has_remove_constraint`, on `cplex_lp`, `cplex_milp`, `gurobi_lp`,
+  `gurobi_milp`, `highs_lp`, `highs_milp` and `highs_qp`, as
+  `remove_variable` does for columns: the handles of the surviving rows stay
+  valid, a removed row's id may be reused by a later addition, and
+  duals, bases and IIS answers stay keyed by handle. `constraints()` returns a
+  `std::vector` of the live rows on these models. See
+  [Adding and removing entities](docs/solving/updates.md#adding-and-removing-entities).
 - **`glpk_lp::refine_lp_status()`** decides an `infeasible_or_unbounded` LP,
   which GLPK's dual simplex can end on, by the primal simplex: `glpk_lp`
   satisfies `has_refinable_lp_status`.
@@ -134,6 +142,11 @@ All notable changes to MIP++ are recorded in this file. The format follows
 
 ### Changed
 
+- **CPLEX handle ids after a removal.** Removing only the newest columns of a
+  CPLEX model keeps the identity between handle ids and CPLEX's indices, as on
+  HiGHS and Gurobi, so the ids handed out next are CPLEX's next indices. The
+  ids a removal of several entities frees are handed out again from the one
+  with the highest native index down, on HiGHS, Gurobi and CPLEX.
 - **LP basis concepts.** The draft of 1.0.0, which no backend implemented, is
   settled:
   - `has_modifiable_lp_basis` edits a basis through `set_status(e, tag)`
@@ -362,6 +375,22 @@ All notable changes to MIP++ are recorded in this file. The format follows
 - `mosek_lp::get_basis()` returned the basis of an earlier solve after an
   interior-point solve that wrote none, as with basis identification turned
   off. It throws `solver_error`.
+- On `highs_*`, `gurobi_*` and `cplex_*`, a handle listed twice in one
+  `remove_variables` call made HiGHS reject the deletion, after which
+  `get_solution()` wrote past its buffer, and made Gurobi and CPLEX lose track
+  of their columns: Gurobi's `num_variables()` threw from then on, and the
+  next two additions shared a handle. It is removed once.
+- On `gurobi_lp` and `gurobi_milp`, a row whose terms threw while it was added
+  left the model one row ahead of Gurobi: `num_constraints()` threw from then
+  on, and the next row's handle named no row.
+- `add_named_variables` left the results of the last solve readable, on every
+  model, although the solver had dropped them.
+- On `cplex_*`, `gurobi_*` and `highs_*`, the views `get_objective()`,
+  `get_constraint_lhs()` and `highs_qp::get_quadratic_objective()` paired
+  their coefficients with other variables, and read past their handle table,
+  when iterated after a `remove_variable`.
+- On `cplex_*`, `gurobi_*` and `highs_*`, a handle was issued before the
+  native addition, so one that threw left a handle naming no column.
 
 ## [1.0.0] - 2026-09-23
 

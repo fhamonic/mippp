@@ -7,9 +7,15 @@ native call, made from inside that callback through the handle's private members
 `-fno-access-control`.
 
 ```
-/opt/gcc-15/bin/g++ -std=c++26 -O1 -fno-access-control -I<repo>/include -I. probe_<backend>.cpp -o probe_<backend> -ldl
-MIPPP_NO_VERSION_WARNING=1 timeout -k 5 900 ./probe_<backend> variant=2 n=60 m=200 budget=0.1 seeds=5 thr=1 limit=30 modes=none,full,partial,lie
+/opt/gcc-15/bin/g++ -std=c++26 -O1 -fno-access-control -I<repo>/include -I. recheck_<backend>.cpp -o recheck_<backend> -ldl
+MIPPP_NO_VERSION_WARNING=1 timeout -k 5 900 ./recheck_<backend> variant=2 n=60 m=200 budget=0.1 seeds=5 thr=1 limit=30 modes=none,full,partial,lie
+MIPPP_NO_VERSION_WARNING=1 timeout -k 5 900 ./recheck_<backend> recheck
 ```
+
+The Benders runs were made with `probe_<backend>.cpp`, which `recheck_<backend>.cpp` repeats
+before adding the `recheck` argument. The probe files were removed on 2026-11-22 and are in
+git history at `4526bd5`. That day the three `recheck_*.cpp` still passed a syntax check
+(`-fsyntax-only -fno-access-control`) against the headers of `4f34c2f`; they were not run.
 
 The shell needs the solver exports of `~/.bashrc` (library paths and licences), which a
 session shell lacks. Another Gurobi release is chosen with `MIPPP_GUROBI_LIBRARY`.
@@ -19,15 +25,29 @@ session shell lacks. Another Gurobi release is chosen with `MIPPP_GUROBI_LIBRARY
 | File | What |
 |---|---|
 | `benders_common.hpp` | The instance, the Benders callback, the counters and the report line |
-| `probe_gurobi.cpp`, `probe_cplex.cpp`, `probe_copt.cpp` | The native injection call of each backend |
-| `recheck_common.hpp`, `recheck_*.cpp` | Two small models: an injected point that breaks a rule only the callback knows, and a lazy constraint the candidate satisfies |
-| `satlazy_gurobi.cpp` | The candidates Gurobi offers when every call adds a satisfied lazy constraint |
-| `writable_check.cpp` | Which candidate handles already return a point that can be written |
+| `recheck_gurobi.cpp`, `recheck_cplex.cpp`, `recheck_copt.cpp` | The native injection call of each backend. Without the `recheck` argument they run the Benders probe, with it the small models |
+| `recheck_common.hpp` | Two small models: an injected point that breaks a rule only the callback knows, and a lazy constraint the candidate satisfies |
 | `summarize.py` | Report lines to a table |
-| `out3_*_thr1.txt` | 5 seeds, one thread, 30 s, four modes |
-| `out4_*_thr4.txt` | 3 seeds, four threads, 30 s, two modes |
-| `out_biglie.txt` | Every rejected candidate answered with a neighbour injected at half its true value |
-| `out_recheck.txt` | The small models, on every backend and on Gurobi 11.0.3 and 13.0.2 |
+
+Removed on 2026-11-22, in git history at `4526bd5`:
+
+- `probe_gurobi.cpp`, `probe_cplex.cpp`, `probe_copt.cpp`: the first drivers, which
+  `recheck_*.cpp` repeat.
+- `satlazy_gurobi.cpp`: the candidates Gurobi offers when every call adds a satisfied lazy
+  constraint, the same row or a fresh one: (5,2) three times, then (0,5), (1,5) and (2,5),
+  value 7. What native CPLEX and COPT do there is defect D5 of the user-cut plan, fixed and
+  pinned by `LazyConstraintsTest.a_satisfied_constraint_rejects_nothing`.
+- `writable_check.cpp`: which candidate handles returned a point that can be written, COPT
+  and Xpress but not Gurobi and CPLEX. Since `4526bd5`, `has_candidate_solution_callback`
+  requires one on every backend, and `SolutionInjectionTest` writes into it.
+- The raw outputs, whose numbers the plan states: `out3_*_thr1.txt` (5 seeds, one thread,
+  30 s, four modes), `out4_*_thr4.txt` (3 seeds, four threads, 30 s, two modes),
+  `out_biglie.txt` (`BIG_LIE`) and `out_recheck.txt` (the small models on every backend, and
+  on Gurobi 11.0.3 and 13.0.2). Two results of the last are not in the plan. On the
+  one-integer model only COPT took the injected `x = 8`, and CPLEX under `NOCHECK` returned
+  the true 6, so only `BIG_LIE` showed `NOCHECK` taking a wrong point. With a satisfied lazy
+  constraint at every candidate, native CPLEX and COPT ended `infeasible` after 433 and 82
+  calls, where Gurobi found 7 in 6.
 
 ## The instance
 
@@ -75,6 +95,6 @@ partial points, from `PSTRAT` (default `2`, solve).
   for node, as without injection. The marker moved to the epigraph value.
 - A one-unit lie rarely improves the incumbent, so few reach the callback and none can corrupt
   the final value. `BIG_LIE` is the mode with power.
-- `out3_*` came from the harness just before `BIG_LIE` was added. The other modes did not
-  change.
+- `out3_*` (removed on 2026-11-22, in git history at `4526bd5`) came from the harness just
+  before `BIG_LIE` was added. The other modes did not change.
 - Timings were taken with up to three one-thread probes running side by side on 16 cores.

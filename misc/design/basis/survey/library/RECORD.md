@@ -1102,7 +1102,7 @@ a public alias (INFERRED).
 
 ---
 
-## Files of this survey
+## Files of this survey (as written; the scratchpad is gone, and the two probes under `survey/library/probe/` were removed on 2026-11-22 and are in git history at `6fa228a`)
 
 - `/tmp/claude-1000/-home-plaiseek-Projects-mippp/66409ca5-709c-4c59-b3c1-e7b746a2b680/scratchpad/survey/library/RECORD.md` (this record)
 - `/tmp/claude-1000/-home-plaiseek-Projects-mippp/66409ca5-709c-4c59-b3c1-e7b746a2b680/scratchpad/survey/library/probe/basis_concepts_probe.cpp`

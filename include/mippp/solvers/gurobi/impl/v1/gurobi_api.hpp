@@ -38,6 +38,7 @@ int GRBaddvars(GRBmodel * model, int numvars, int numnz, int * vbeg, int * vind,
 int GRBgetvars(GRBmodel * model, int * numnzP, int * vbeg, int * vind,
                double * vval, int start, int len);
 int GRBdelvars(GRBmodel * model, int len, int * ind);
+int GRBdelconstrs(GRBmodel * model, int len, int * ind);
 int GRBchgcoeffs(GRBmodel * model, int cnt, int * cind, int * vind,
                  double * val);
 int GRBaddconstr(GRBmodel * model, int numnz, int * cind, double * cval,
@@ -266,6 +267,7 @@ namespace gurobi::impl::v1 {
     F(GRBaddvar, addvar)                               \
     F(GRBaddvars, addvars)                             \
     F(GRBdelvars, delvars)                             \
+    F(GRBdelconstrs, delconstrs)                       \
     F(GRBgetvars, getvars)                             \
     F(GRBchgcoeffs, chgcoeffs)                         \
     F(GRBaddqpterms, addqpterms)                       \

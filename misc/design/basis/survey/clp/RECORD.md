@@ -2,7 +2,7 @@
 
 Evidence tags: **MEASURED** (probe run here), **DOCUMENTED** (vendor header or source, path:line), **INFERRED**.
 
-Probe source: `probe_basis.cpp` (this directory), built with the shared lock, run as
+Probe source: `probe_basis.cpp` (removed on 2026-11-22 with the outputs below, in git history at `6fa228a`), built with the shared lock, run as
 `MIPPP_NO_VERSION_WARNING=1 timeout -k 5 60 ./probe_basis`.
 Outputs: `out_devel.txt` (coinbrew devel, `Clp_Version()` unparsable, so "untested" tier),
 `out_1.17.4.txt`, `out_1.17.6.txt`, `out_1.17.8.txt`, `out_1.17.10.txt`, `out_1.17.11.txt`

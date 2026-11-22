@@ -98,6 +98,9 @@ public:
     template <typename Self>
         requires requires(Self & model) { model.num_constraints(); }
     [[nodiscard]] auto constraints(this Self & self) {
+        static_assert(
+            !has_remove_constraint<std::remove_cv_t<Self>>,
+            "a backend that removes constraints overrides constraints()");
         return entity_range(constraint(Index{0}), self.num_constraints());
     }
 
@@ -276,6 +279,9 @@ public:
     auto add_named_variables(this auto & self, std::size_t count,
                              IL && id_lambda, NL && name_lambda,
                              variable_params params = default_variable_params) {
+        // the names come later, when a key is first read, so the addition
+        // itself must reset the results
+        self._invalidate_results();
         const std::size_t offset =
             self._new_variables(count, params, variable_kind::continuous);
         return self._lazily_named_variables_range(

@@ -51,7 +51,9 @@ public:
     std::vector<variable> variables() {
         return _live_variables(num_variables());
     }
-    using model_base<int, double>::constraints;
+    std::vector<constraint> constraints() {
+        return _live_constraints(num_constraints());
+    }
     double infinity() const noexcept { return Highs->getInfinity(model); }
     using remapping_model_base<int, double>::is_infinite;
 
@@ -80,9 +82,7 @@ public:
     constexpr highs_base & operator=(highs_base && other) = delete;
 
 public:
-    std::size_t num_variables() {
-        return _num_var_native_ids() - _var_handles_to_delete.size();
-    }
+    std::size_t num_variables() { return _num_var_native_ids(); }
     std::size_t num_constraints() {
         return static_cast<std::size_t>(Highs->getNumRow(model));
     }
@@ -96,7 +96,7 @@ public:
     const highs_api & native_api() const noexcept { return *Highs; }
     void * native_model() const noexcept { return model; }
     int native_id(variable v) const noexcept { return _native_id(v); }
-    int native_id(constraint c) const noexcept { return c.id(); }
+    int native_id(constraint c) const noexcept { return _native_id(c); }
 
 public:
     ///////////////////////////////////////////////////////////////////////////
@@ -189,9 +189,8 @@ public:
         return linear_expression_view(
             std::views::transform(
                 std::views::iota(index{0}, static_cast<index>(num_vars)),
-                [this, coefs = std::move(coefs)](auto i) {
-                    return std::make_pair(_var_handle(i), coefs[i]);
-                }),
+                [handle_of = _frozen_var_handle(), coefs = std::move(coefs)](
+                    auto i) { return std::make_pair(handle_of(i), coefs[i]); }),
             get_objective_offset());
     }
     ///////////////////////////////////////////////////////////////////////////
@@ -201,73 +200,22 @@ protected:
     std::size_t _num_var_native_ids() {
         return static_cast<std::size_t>(Highs->getNumCol(model));
     }
-    int _new_var_native_id() {
-        if(_remap_ids) _extend_handle_ids_map(1);
-        return static_cast<int>(num_variables());
-    }
+    int _new_var_native_id() { return static_cast<int>(_num_var_native_ids()); }
 
-    void _lazily_remove_variables() {
-        if(_var_handles_to_delete.empty()) return;
-        tmp_indices.resize(0);
-        for(const variable & var : _var_handles_to_delete)
-            tmp_indices.emplace_back(_native_id(var));
-        std::ranges::sort(tmp_indices);
-
-        const std::size_t old_num_native_ids = _num_var_native_ids();
+    // tmp_indices holds the sorted native ids to delete
+    void _delete_columns() {
+        if(tmp_indices.empty()) return;
+        const std::size_t num_native_ids = _num_var_native_ids();
+        _column_ids.reserve_removal(tmp_indices, num_native_ids);
         check(Highs->deleteColsBySet(
             model, static_cast<int>(tmp_indices.size()), tmp_indices.data()));
-
-        const std::size_t new_num_native_ids =
-            old_num_native_ids - tmp_indices.size();
-        // Deleting only the tail of the native ids leaves every surviving id
-        // in place: no remap table is needed and _remap_ids stays false.
-        if(_remap_ids ||
-           static_cast<std::size_t>(tmp_indices.front()) < new_num_native_ids) {
-            if(!_remap_ids) {
-                _native_ids_map.resize(old_num_native_ids);
-                _handle_ids_map.resize(old_num_native_ids);
-                std::iota(_native_ids_map.begin(), _native_ids_map.end(), 0);
-                std::iota(_handle_ids_map.begin(), _handle_ids_map.end(), 0);
-                _remap_ids = true;
-            }
-
-            std::size_t offset = 0;
-            for(int old_native_id :
-                std::views::iota(0, static_cast<int>(old_num_native_ids))) {
-                if(offset < tmp_indices.size() &&
-                   old_native_id == tmp_indices[offset]) {
-                    ++offset;
-                    continue;
-                }
-                const int handle_id =
-                    _handle_ids_map[static_cast<std::size_t>(old_native_id)];
-                const int new_native_id =
-                    old_native_id - static_cast<int>(offset);
-                _handle_ids_map[static_cast<std::size_t>(new_native_id)] =
-                    handle_id;
-                _native_ids_map[static_cast<std::size_t>(handle_id)] =
-                    new_native_id;
-            }
-            _shrink_handle_ids_map(_var_handles_to_delete.size());
-#if defined(__cpp_lib_containers_ranges)
-            _free_var_handles.append_range(_var_handles_to_delete);
-#else
-            _free_var_handles.insert(_free_var_handles.end(),
-                                     _var_handles_to_delete.cbegin(),
-                                     _var_handles_to_delete.cend());
-#endif
-        }
-        _var_handles_to_delete.clear();
+        _column_ids.renumber(tmp_indices, num_native_ids);
     }
 
 protected:
     std::size_t _add_variables(std::size_t count,
                                const variable_params & params, int type) {
-        if(_remap_ids) _extend_handle_ids_map(count);
         const std::size_t offset = _num_var_native_ids();
-        const std::size_t handle_ids_begin =
-            _new_var_handle_range(offset, count);
-
         const auto diff_count = static_cast<std::ptrdiff_t>(count);
         // not resize(3 * count) then fill: GCC 14 -O3 then reports a null
         // dereference inside vector::resize, a false positive
@@ -283,6 +231,8 @@ protected:
             model, static_cast<HighsInt>(count), tmp_scalars.data(),
             tmp_scalars.data() + diff_count,
             tmp_scalars.data() + 2 * diff_count, 0, nullptr, nullptr, nullptr));
+        const std::size_t handle_ids_begin =
+            _new_var_handle_range(offset, count);
         if(type != kHighsVarTypeContinuous) {
             tmp_indices.resize(count);
             std::fill(tmp_indices.begin(), tmp_indices.end(), type);
@@ -308,9 +258,10 @@ private:
             params.lower_bound.value_or(-Highs->getInfinity(model)),
             params.upper_bound.value_or(Highs->getInfinity(model)), 0, nullptr,
             nullptr));
+        const variable v = _new_var_handle(var_id);
         if(type != kHighsVarTypeContinuous)
             check(Highs->changeColIntegrality(model, var_id, type));
-        return _new_var_handle(var_id);
+        return v;
     }
     variable _new_variable(const variable_params & params, variable_kind kind) {
         return _add_variable(params, kind == variable_kind::continuous
@@ -356,20 +307,13 @@ public:
     }
 
     void remove_variable(variable v) {
-        _invalidate_results();
-        _var_handles_to_delete.emplace_back(v);
-        _lazily_remove_variables();
+        remove_variables(std::views::single(v));
     }
     template <std::ranges::range VR>
     void remove_variables(VR && variables) {
         _invalidate_results();
-#if defined(__cpp_lib_containers_ranges)
-        _var_handles_to_delete.append_range(variables);
-#else
-        _var_handles_to_delete.insert(_var_handles_to_delete.end(),
-                                      variables.cbegin(), variables.cend());
-#endif
-        _lazily_remove_variables();
+        _sorted_native_ids(_column_ids, variables);
+        _delete_columns();
     }
 
 protected:
@@ -452,7 +396,7 @@ private:
                                 : b,
                             static_cast<HighsInt>(tmp_indices.size()),
                             tmp_indices.data(), tmp_scalars.data()));
-        return constraint(constr_id);
+        return _new_constr_handle(constr_id);
     }
 
 public:
@@ -524,10 +468,12 @@ private:
                              static_cast<HighsInt>(tmp_indices.size()),
                              tmp_begins.data(), tmp_indices.data(),
                              tmp_scalars.data()));
+        const auto count = static_cast<std::size_t>(constr_id - offset);
+        const std::size_t first =
+            _new_constr_handle_range(static_cast<std::size_t>(offset), count);
         return detail::keyed_entities(
             *this, keys, detail::set_constraint_name,
-            entity_range(constraint{offset},
-                         static_cast<std::size_t>(constr_id - offset)));
+            entity_range(constraint{static_cast<HighsInt>(first)}, count));
     }
 
 public:
@@ -545,34 +491,58 @@ public:
                                       constraint_lambdas...);
     }
 
+    void remove_constraint(constraint c) {
+        remove_constraints(std::views::single(c));
+    }
+    template <std::ranges::range CR>
+    void remove_constraints(CR && rows) {
+        _invalidate_results();
+        _sorted_native_ids(_row_ids, rows);
+        _delete_rows();
+    }
+
 private:
-    std::pair<double, double> _row_bounds(const constraint & constr) {
+    // tmp_indices holds the sorted native ids to delete
+    void _delete_rows() {
+        if(tmp_indices.empty()) return;
+        const std::size_t num_native_ids = num_constraints();
+        _row_ids.reserve_removal(tmp_indices, num_native_ids);
+        check(Highs->deleteRowsBySet(
+            model, static_cast<int>(tmp_indices.size()), tmp_indices.data()));
+        _row_ids.renumber(tmp_indices, num_native_ids);
+    }
+
+    std::pair<double, double> _native_row_bounds(const HighsInt row) {
         double lower, upper;
         int dummy_int;
-        check(Highs->getRowsByRange(model, constr.id(), constr.id(), &dummy_int,
-                                    &lower, &upper, &dummy_int, nullptr,
-                                    nullptr, nullptr));
+        check(Highs->getRowsByRange(model, row, row, &dummy_int, &lower, &upper,
+                                    &dummy_int, nullptr, nullptr, nullptr));
         return std::make_pair(lower, upper);
     }
+    std::pair<double, double> _row_bounds(const constraint & constr) {
+        return _native_row_bounds(_native_id(constr));
+    }
     auto _row_lhs_bounds(const constraint & constr) {
+        const HighsInt row = _native_id(constr);
         int dummy_int, num_nz;
-        check(Highs->getRowsByRange(model, constr.id(), constr.id(), &dummy_int,
-                                    nullptr, nullptr, &num_nz, nullptr, nullptr,
+        check(Highs->getRowsByRange(model, row, row, &dummy_int, nullptr,
+                                    nullptr, &num_nz, nullptr, nullptr,
                                     nullptr));
         double lower, upper;
         auto indices = std::make_shared_for_overwrite<int[]>(
             static_cast<std::size_t>(num_nz));
         auto coefs = std::make_shared_for_overwrite<double[]>(
             static_cast<std::size_t>(num_nz));
-        check(Highs->getRowsByRange(model, constr.id(), constr.id(), &dummy_int,
-                                    &lower, &upper, &num_nz, &dummy_int,
-                                    indices.get(), coefs.get()));
+        check(Highs->getRowsByRange(model, row, row, &dummy_int, &lower, &upper,
+                                    &num_nz, &dummy_int, indices.get(),
+                                    coefs.get()));
+        _to_var_handle_ids(indices.get(), static_cast<std::size_t>(num_nz));
         return std::make_tuple(
             std::views::transform(std::views::iota(0, num_nz),
-                                  [this, indices = std::move(indices),
+                                  [indices = std::move(indices),
                                    coefs = std::move(coefs)](int i) {
                                       return std::make_pair(
-                                          _var_handle(indices.get()[i]),
+                                          variable(indices.get()[i]),
                                           coefs.get()[i]);
                                   }),
             lower, upper);
@@ -609,7 +579,7 @@ public:
                 lower = rhs;
                 break;
         }
-        check(Highs->changeRowBounds(model, constr.id(), lower, upper));
+        check(Highs->changeRowBounds(model, _native_id(constr), lower, upper));
     }
     void set_constraint_sense(constraint constr, constraint_sense new_sense) {
         _invalidate_results();
@@ -630,21 +600,21 @@ public:
                 upper = Highs->getInfinity(model);
                 break;
         }
-        check(Highs->changeRowBounds(model, constr.id(), lower, upper));
+        check(Highs->changeRowBounds(model, _native_id(constr), lower, upper));
     }
     void set_constraint_lower_bound(constraint constr, scalar lb) {
         _invalidate_results();
-        check(Highs->changeRowBounds(model, constr.id(), lb,
+        check(Highs->changeRowBounds(model, _native_id(constr), lb,
                                      _row_bounds(constr).second));
     }
     void set_constraint_upper_bound(constraint constr, scalar ub) {
         _invalidate_results();
-        check(Highs->changeRowBounds(model, constr.id(),
+        check(Highs->changeRowBounds(model, _native_id(constr),
                                      _row_bounds(constr).first, ub));
     }
     void set_constraint_name(constraint constr, std::string name) {
         _invalidate_results();
-        check(Highs->passRowName(model, constr.id(), name.c_str()));
+        check(Highs->passRowName(model, _native_id(constr), name.c_str()));
     }
 
     auto get_constraint_lhs(constraint constr) {
@@ -674,7 +644,7 @@ public:
     }
     auto get_constraint_name(constraint constr) {
         char name[kHighsMaximumStringLength];
-        check(Highs->getRowName(model, constr.id(), name));
+        check(Highs->getRowName(model, _native_id(constr), name));
         return std::string(name);
     }
 
@@ -732,7 +702,7 @@ private:
     // crossed sides, and that side alone is the IIS.
     HighsInt _iis_row_bound(HighsInt row, HighsInt bound) {
         if(bound != _iis_bound_boxed) return bound;
-        const auto [lower, upper] = _row_bounds(constraint(row));
+        const auto [lower, upper] = _native_row_bounds(row);
         if(!(lower > upper)) return bound;
         int dummy_int, num_nz;
         check(Highs->getRowsByRange(model, row, row, &dummy_int, nullptr,
@@ -790,8 +760,8 @@ protected:
 
         const std::size_t num_col = _num_var_native_ids();
         const std::size_t num_row = num_constraints();
-        detail::iis_answer<iis_snapshot_type> answer(_handle_id_bound(num_col),
-                                                     num_row);
+        detail::iis_answer<iis_snapshot_type> answer(
+            _handle_id_bound(num_col), _row_handle_id_bound(num_row));
 
         // HiGHS ignores time_limit during the search and reads iis_time_limit
         // instead: the model's limit is copied there for this call only
@@ -885,7 +855,8 @@ protected:
         for(std::size_t k = 0; k < static_cast<std::size_t>(iis_num_row); ++k) {
             const auto row = static_cast<std::size_t>(row_index[k]);
             decode(_iis_row_bound(row_index[k], row_bound[k]), row_status[row],
-                   &answer_type::flag_constraint, row);
+                   &answer_type::flag_constraint,
+                   _constr_handle(row_index[k]).uid());
         }
 
         // Members, not listed entries: a listing made only of entries that

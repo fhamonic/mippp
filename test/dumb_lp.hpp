@@ -14,6 +14,7 @@
 // (primalColumnSolution), the dual solution and the status.
 
 #include <algorithm>
+#include <iterator>
 #include <map>
 #include <ranges>
 #include <string>
@@ -65,6 +66,7 @@ private:
         constraint_sense sense = constraint_sense::equal;
         scalar rhs = 0.0;
         std::string name;
+        bool removed = false;
     };
 
     using status_variant = std::variant<status::unknown, status::optimal,
@@ -77,6 +79,7 @@ private:
     std::vector<column_data> _cols;
     std::vector<row_data> _rows;
     std::vector<variable_id> _free_variable_ids;
+    std::vector<constraint_id> _free_constraint_ids;
     scalar _feasibility_tolerance = 1e-7;
     bool _verbose = false;
 
@@ -104,7 +107,9 @@ public:
     std::size_t num_variables() {
         return _cols.size() - _free_variable_ids.size();
     }
-    std::size_t num_constraints() { return _rows.size(); }
+    std::size_t num_constraints() {
+        return _rows.size() - _free_constraint_ids.size();
+    }
     std::vector<variable> variables() {
         std::vector<variable> live;
         for(std::size_t i = 0; i < _cols.size(); ++i)
@@ -112,7 +117,13 @@ public:
                 live.emplace_back(static_cast<variable_id>(i));
         return live;
     }
-    using model_base<int, double>::constraints;
+    std::vector<constraint> constraints() {
+        std::vector<constraint> live;
+        for(std::size_t i = 0; i < _rows.size(); ++i)
+            if(!_rows[i].removed)
+                live.emplace_back(static_cast<constraint_id>(i));
+        return live;
+    }
     std::size_t num_nonzeros() {
         std::size_t count = 0;
         for(const row_data & row : _rows)
@@ -302,9 +313,7 @@ public:
 private:
     // the map merges a repeat for free; asserted anyway, as the backends do
     template <bool distinct>
-    constraint _add_constraint(linear_constraint auto && lc) {
-        const constraint_id constr_id =
-            static_cast<constraint_id>(_rows.size());
+    row_data _make_row(linear_constraint auto && lc) {
         row_data row;
         if constexpr(distinct) _begin_distinct_check();
         for(auto && [var, coef] : lc.linear_terms()) {
@@ -313,8 +322,20 @@ private:
         }
         row.sense = lc.sense();
         row.rhs = lc.rhs();
+        return row;
+    }
+    // a single addition reuses the last removed id, as the backends do
+    template <bool distinct>
+    constraint _add_constraint(linear_constraint auto && lc) {
+        row_data row = _make_row<distinct>(lc);
+        if(!_free_constraint_ids.empty()) {
+            const constraint_id constr_id = _free_constraint_ids.back();
+            _free_constraint_ids.pop_back();
+            _rows[static_cast<std::size_t>(constr_id)] = std::move(row);
+            return constraint(constr_id);
+        }
         _rows.emplace_back(std::move(row));
-        return constraint(constr_id);
+        return constraint(static_cast<constraint_id>(_rows.size() - 1));
     }
 
 public:
@@ -332,9 +353,9 @@ private:
     template <bool distinct, typename Key, typename LastConstrLambda>
         requires linear_constraint<
             detail::key_invoke_result_t<LastConstrLambda &, const Key &>>
-    void _add_first_valued_constraint(const Key & key,
-                                      const LastConstrLambda & lc_lambda) {
-        _add_constraint<distinct>(detail::invoke_key(lc_lambda, key));
+    row_data _first_valued_row(const Key & key,
+                               const LastConstrLambda & lc_lambda) {
+        return _make_row<distinct>(detail::invoke_key(lc_lambda, key));
     }
     template <bool distinct, typename Key, typename OptConstrLambda,
               typename... Tail>
@@ -343,27 +364,26 @@ private:
                  linear_constraint<
                      detail::optional_type_value_t<detail::key_invoke_result_t<
                          OptConstrLambda &, const Key &>>>
-    void _add_first_valued_constraint(const Key & key,
-                                      const OptConstrLambda & opt_lc_lambda,
-                                      const Tail &... tail) {
-        if(const auto & opt_lc = detail::invoke_key(opt_lc_lambda, key)) {
-            _add_constraint<distinct>(opt_lc.value());
-            return;
-        }
-        _add_first_valued_constraint<distinct>(key, tail...);
+    row_data _first_valued_row(const Key & key,
+                               const OptConstrLambda & opt_lc_lambda,
+                               const Tail &... tail) {
+        if(const auto & opt_lc = detail::invoke_key(opt_lc_lambda, key))
+            return _make_row<distinct>(opt_lc.value());
+        return _first_valued_row<distinct>(key, tail...);
     }
+    // Every row is built before any is stored, so a lambda that throws adds
+    // none, and the ids are fresh and contiguous: an entity_range is an iota.
     template <bool distinct, std::ranges::range IR, typename... CL>
     auto _add_constraints(IR && keys, const CL &... constraint_lambdas) {
+        std::vector<row_data> rows;
+        for(auto && key : keys)
+            rows.push_back(
+                _first_valued_row<distinct>(key, constraint_lambdas...));
         const constraint_id offset = static_cast<constraint_id>(_rows.size());
-        constraint_id constr_id = offset;
-        for(auto && key : keys) {
-            _add_first_valued_constraint<distinct>(key, constraint_lambdas...);
-            ++constr_id;
-        }
-        return detail::keyed_entities(
-            *this, keys, detail::set_constraint_name,
-            entity_range(constraint{offset},
-                         static_cast<std::size_t>(constr_id - offset)));
+        const std::size_t count = rows.size();
+        std::ranges::move(rows, std::back_inserter(_rows));
+        return detail::keyed_entities(*this, keys, detail::set_constraint_name,
+                                      entity_range(constraint{offset}, count));
     }
 
 public:
@@ -379,6 +399,26 @@ public:
         _invalidate_results();
         return _add_constraints<true>(std::forward<IR>(keys),
                                       constraint_lambdas...);
+    }
+
+    void remove_constraint(constraint c) {
+        remove_constraints(std::views::single(c));
+    }
+    // a handle listed twice is removed once, as the backends do
+    template <std::ranges::range CR>
+    void remove_constraints(CR && rows) {
+        _invalidate_results();
+        std::vector<constraint_id> ids;
+        for(auto && c : rows) ids.push_back(c.id());
+        std::ranges::sort(ids);
+        const auto repeats = std::ranges::unique(ids);
+        ids.erase(repeats.begin(), repeats.end());
+        for(const constraint_id id : ids) {
+            row_data & row = _rows[static_cast<std::size_t>(id)];
+            row = row_data{};
+            row.removed = true;
+            _free_constraint_ids.push_back(id);
+        }
     }
 
     template <std::ranges::range ER>
@@ -478,15 +518,20 @@ public:
     void solve() {
         _invalidate_results();  // until this solve returns
         const std::size_t num_cols = _cols.size();
-        const std::size_t num_rows = _rows.size();
+        // left out of the LP rather than kept as zero rows, on which the
+        // released Clp 1.17.x mis-solves an all-zero matrix
+        std::vector<std::size_t> live_rows;
+        for(std::size_t i = 0; i < _rows.size(); ++i)
+            if(!_rows[i].removed) live_rows.push_back(i);
+        const std::size_t num_rows = live_rows.size();
         _primal_solution.assign(num_cols, 0.0);
-        _dual_solution.assign(num_rows, 0.0);
+        _dual_solution.assign(_rows.size(), 0.0);
         _solution_value = _obj_offset;
         if(num_cols == 0u) {
             // no column was ever created, so every row lhs evaluates to 0
             _status.emplace<status::optimal>();
-            for(const row_data & row : _rows) {
-                if(_violated_by_zero_lhs(row)) {
+            for(const std::size_t i : live_rows) {
+                if(_violated_by_zero_lhs(_rows[i])) {
                     _status.emplace<status::infeasible>();
                     break;
                 }
@@ -501,11 +546,11 @@ public:
         for(std::size_t j = 0; j < num_cols; ++j) {
             col_starts.emplace_back(
                 static_cast<CoinBigIndex>(row_indices.size()));
-            for(std::size_t i = 0; i < num_rows; ++i) {
-                const auto & coefs = _rows[i].coefs;
+            for(std::size_t k = 0; k < num_rows; ++k) {
+                const auto & coefs = _rows[live_rows[k]].coefs;
                 const auto it = coefs.find(static_cast<variable_id>(j));
                 if(it == coefs.end() || it->second == 0.0) continue;
-                row_indices.emplace_back(static_cast<int>(i));
+                row_indices.emplace_back(static_cast<int>(k));
                 values.emplace_back(it->second);
             }
         }
@@ -519,7 +564,8 @@ public:
         }
         // row bounds
         std::vector<scalar> row_lb, row_ub;
-        for(const row_data & row : _rows) {
+        for(const std::size_t i : live_rows) {
+            const row_data & row = _rows[i];
             row_lb.emplace_back(row.sense == constraint_sense::less_equal
                                     ? -_infinity
                                     : row.rhs);
@@ -552,7 +598,8 @@ public:
         const scalar * primal = Clp.primalColumnSolution(model);
         std::copy(primal, primal + num_cols, _primal_solution.begin());
         const scalar * dual = Clp.dualRowSolution(model);
-        std::copy(dual, dual + num_rows, _dual_solution.begin());
+        for(std::size_t k = 0; k < num_rows; ++k)
+            _dual_solution[live_rows[k]] = dual[k];
         for(std::size_t j = 0; j < num_cols; ++j)
             _solution_value += _cols[j].obj_coef * _primal_solution[j];
         Clp.deleteModel(model);
@@ -598,6 +645,7 @@ static_assert(has_modifiable_constraint_lhs<dumb_lp>);
 static_assert(has_modifiable_constraint_sense<dumb_lp>);
 static_assert(has_modifiable_constraint_rhs<dumb_lp>);
 static_assert(has_column_generation<dumb_lp>);
+static_assert(has_remove_constraint<dumb_lp>);
 static_assert(has_remove_variable<dumb_lp>);
 static_assert(has_feasibility_tolerance<dumb_lp>);
 static_assert(has_verbosity<dumb_lp>);

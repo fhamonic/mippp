@@ -72,16 +72,23 @@ New variables and constraints can be added to a solved model at any time; that i
 - `add_constraint` / `add_constraints` — add rows (a cut, a lazy constraint added outside a callback, a new period).
 - `add_column(entries, params)` — add a *column* from `(constraint, coefficient)` pairs, the transpose of `add_constraint`. See [Column generation](../algorithms/column-generation.md).
 - `remove_variable(v)` / `remove_variables(range)` — on backends satisfying `has_remove_variable` (Clp, CPLEX, Gurobi, HiGHS).
+- `remove_constraint(c)` / `remove_constraints(range)` — on backends satisfying `has_remove_constraint` (CPLEX, Gurobi, HiGHS): drop the cuts a cutting-plane loop no longer needs. It removes linear rows; indicator and SOS constraints have no handle.
+
+Each removal call deletes natively at once, and on Gurobi and CPLEX its cost grows with the size of the model rather than with the number of entities removed: one call removing a hundred rows costs about as much as one removing a single row, so a loop of single removals pays that cost each time. Collect what a round purges and pass it to `remove_constraints(range)` / `remove_variables(range)` in one call. On CPLEX, Gurobi and HiGHS, a handle listed twice in one call is removed once.
+
+Remove rows whose slack is basic at the last optimum, the cuts that no longer bind: the solver's basis then stays optimal, and the next solve starts where the last one ended, except on HiGHS before 1.10, which loses its warm start after any row deletion and solves from scratch; `set_basis(get_basis())` taken before the removal restores it there. Removing binding rows leaves a basis with one basic entity too many, which the next solve repairs at a cost that can exceed a cold start (CPLEX), or discards (Gurobi drops it silently and solves from scratch). On `cplex_lp`, `CPXpivotin` on the native model pivots a row's slack into the basis before you remove it, the remedy CPLEX documents for this case.
 
 !!! warning "Handles after a removal"
-    Handles of the **surviving** entities stay valid across `remove_variable` — MIP++ keeps its own handle-to-column mapping, so you do not renumber anything. The handle of a **removed** variable, on the other hand, is dead and may later be recycled for a new variable: drop it from your own containers at the moment you remove it. `model.variables()` never lists a removed variable, so it rebuilds the list of live variables after any sequence of removals and recycled additions ([Enumerating the model](../modeling/variables.md#enumerating-the-model)).
+    Handles of the **surviving** entities stay valid across `remove_variable` and `remove_constraint` — MIP++ keeps its own handle-to-column and handle-to-row mappings, so you do not renumber anything, and the ranges `add_variables` and `add_constraints` returned keep naming the same entities. The handle of a **removed** variable or constraint, on the other hand, is dead and may be recycled by a later addition: drop it from your own containers at the moment you remove it, a keyed family's `rows(k)` included. Using a dead handle is undefined behavior. `model.variables()` and `model.constraints()` never list a removed entity, so they rebuild the lists of live entities after any sequence of removals and recycled additions ([Enumerating the model](../modeling/variables.md#enumerating-the-model)).
 
 !!! note "That guarantee is free until you use it"
-    The mapping is **not** maintained eagerly. A model starts in *identity* mode: a variable handle's id **is** the solver's column index, `add_constraint` writes `handle.id()` straight into the index buffer handed to the C API, and neither id map is allocated.
+    The mapping is **not** maintained eagerly. A model starts in *identity* mode: a variable handle's id **is** the solver's column index, `add_constraint` writes `handle.id()` straight into the index buffer handed to the C API, and neither id map is allocated. Rows have a mapping of their own, switched on by a row removal alone, so removing cuts leaves the column numbering free, and the reverse.
 
-    The maps are built — and the indirection switched on — only by a `remove_variable` / `remove_variables` call that perforates the column numbering. On HiGHS and Gurobi, deleting the *tail* of the columns (the variables added most recently) does not even do that: the identity mapping survives it. Clp goes further and never remaps at all, zeroing the column in place and recycling its id.
+    The maps are built — and the indirection switched on — only by a removal that perforates the numbering. Deleting the *tail* (the entities added most recently) does not even do that: the identity mapping survives it. Clp goes further and never remaps at all, zeroing the column in place and recycling its id.
 
-    So a model that never removes a variable — which is most models, including every cutting-plane and most column-generation codes — pays **nothing** for handle stability: no indirection per term, no vector, no branch beyond one predictable flag test. After the first perforating removal, each handle→column access costs a single array lookup, and the model stays in that mode for the rest of its life. The mechanics are in [`remapping_model_base.hpp`](https://github.com/fhamonic/mippp/blob/main/include/mippp/solvers/remapping_model_base.hpp).
+    So a model that never removes a variable — which is most models, including every cutting-plane and most column-generation codes — pays **nothing** for handle stability: no indirection per term, no vector, no branch beyond one predictable flag test. After the first perforating removal, each handle→column access costs a single array lookup, and the model stays in that mode for the rest of its life. The mechanics are in [`id_remapper.hpp`](https://github.com/fhamonic/mippp/blob/main/include/mippp/detail/id_remapper.hpp).
+
+`native_id(v)` and `native_id(c)` return the solver's current index, which a later removal moves: re-read it after any removal before passing it to the native API.
 
 ## Giving the solver a starting point
 
@@ -95,7 +102,7 @@ model.add_mip_start(std::views::transform(items, [&](int i) {
 }));
 ```
 
-Backends: Cbc, COPT, CPLEX, Gurobi, HiGHS, MOSEK, Xpress. This is the usual way to feed a constructive heuristic's solution into an exact run, and to make a "warm" second solve of a perturbed instance cheap.
+Backends: Cbc, COPT, CPLEX, Gurobi, HiGHS, MOSEK, Xpress. Give the start after the last change of the model: on `highs_milp`, adding or removing a row drops a start given before it. This is the usual way to feed a constructive heuristic's solution into an exact run, and to make a "warm" second solve of a perturbed instance cheap.
 
 For LPs, a re-solve of the model changed in place usually starts from the basis the solver kept, and `set_basis(b)`, on every LP model but `soplex_lp`, starts it from a basis of your choice, another model's or an earlier one, see [Bases and warm starts](basis.md).
 

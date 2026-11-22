@@ -218,7 +218,11 @@ public:
         check(GRB->getdblattrarray(model, GRB_DBL_ATTR_PI, 0,
                                    static_cast<int>(num_constrs),
                                    solution.get()));
-        return constraint_mapping(std::move(solution));
+        return constraint_mapping(
+            [native_id = _frozen_native_row_id(),
+             solution = std::move(solution)](const constraint & c) {
+                return *(solution.get() + native_id(c));
+            });
     }
     auto get_reduced_costs() {
         _require_valid_results();
@@ -308,7 +312,6 @@ public:
     auto get_basis() {
         _require_valid_results();
         if(num_variables() == 0u) return basis_type{};
-        _lazily_remove_variables();
         update_gurobi_model();
         const std::size_t num_col = _num_var_native_ids;
         const std::size_t num_row = num_constraints();
@@ -332,9 +335,11 @@ public:
         for(std::size_t j = 0; j < num_col; ++j)
             columns.set(_var_handle(static_cast<int>(j)).uid(),
                         _basis_variable_status(col_codes[j]));
-        detail::handle_status_table<basis_constraint_status> rows(num_row);
+        detail::handle_status_table<basis_constraint_status> rows(
+            _row_handle_id_bound(num_row));
         for(std::size_t i = 0; i < num_row; ++i)
-            rows.set(i, _basis_constraint_status(row_codes[i], senses[i]));
+            rows.set(_constr_handle(static_cast<int>(i)).uid(),
+                     _basis_constraint_status(row_codes[i], senses[i]));
         return basis_type(std::move(columns), std::move(rows));
     }
     // A basis written over queued entities is lost, and one written over a
@@ -345,7 +350,6 @@ public:
     template <detail::lp_basis_over<variable, constraint> B>
     void set_basis(const B & basis) {
         _invalidate_results();
-        _lazily_remove_variables();
         update_gurobi_model();
         const std::size_t num_col = _num_var_native_ids;
         const std::size_t num_row = num_constraints();
@@ -357,7 +361,7 @@ public:
         for(std::size_t i = 0; i < num_row; ++i)
             row_codes[i] = _basis_constraint_code(
                 detail::basis_status_as<basis_constraint_status>(
-                    basis.get_status(constraint(static_cast<int>(i)))));
+                    basis.get_status(_constr_handle(static_cast<int>(i)))));
         check(GRB->reset(model, 0));
         check(GRB->setintattrarray(model, GRB_INT_ATTR_VBASIS, 0,
                                    static_cast<int>(num_col),
