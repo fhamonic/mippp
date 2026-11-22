@@ -25,9 +25,9 @@ inline std::string to_string(const solver_version & v) {
 }
 
 // Releases a backend has driven through the full suite, as a half-open
-// interval: {{10}, {14}} is every 10.x.y up to 13.x.y. Both bounds come
+// interval: {{10}, {15}} is every 10.x.y up to 14.x.y. Both bounds come
 // from a recorded pass -- a row of docs/solvers/compatibility.md or, for the
-// solvers the matrix cannot obtain or license, a maintainer's run noted on
+// releases the matrix cannot obtain or license, a maintainer's run noted on
 // that page; `before` is the first release not covered, never "anything
 // newer". `<solver>_api::validated_versions` is an array of these, and so is
 // the wider `supported_versions` a backend may declare, whose bounds come from

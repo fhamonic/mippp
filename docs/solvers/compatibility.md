@@ -124,7 +124,7 @@ Implementation `impl/v1`, library from `glpk` (conda).
 Implementation `impl/v1`, library from `gurobipy` (pypi).
 
 !!! warning
-    The licence the wheel bundles only serves gurobipy, so these rows ran under a licence of the maintainer's own, read from GRB_LICENSE_FILE.
+    The licence the wheel bundles only serves gurobipy, so these rows ran under a licence of the maintainer's own, read from GRB_LICENSE_FILE. For Gurobi 14, validated_versions rests on a maintainer's local full run of Gurobi 14.0.0 (2026-11-22), not on a row.
 
 | version | library | result | notes |
 | --- | --- | --- | --- |

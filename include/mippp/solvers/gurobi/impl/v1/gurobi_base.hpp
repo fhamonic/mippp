@@ -666,7 +666,7 @@ public:
     }
 
     ///////////////////////////////// Threads /////////////////////////////////
-    // Gurobi rejects a value above its maximum, 1024 in 11 to 13, rather than
+    // Gurobi rejects a value above its maximum, 1024 in 11 to 14, rather than
     // capping it.
     void set_thread_limit(std::size_t n) {
         int value, min, max, def;
@@ -676,10 +676,10 @@ public:
             env, GRB_INT_PAR_THREADS,
             static_cast<int>(std::min(n, static_cast<std::size_t>(max)))));
     }
-    // Gurobi 13 admits a native -1, every virtual processor past the soft cap
-    // of 32 that its default applies; cast as is, it would read back as
-    // SIZE_MAX. It reads back as 0 instead, so writing the value read back
-    // sets the capped default, not -1.
+    // Gurobi 13 and 14 admit a native -1, on 13 every virtual processor past
+    // the soft cap of 32 that its default applies; cast as is, it would read
+    // back as SIZE_MAX. It reads back as 0 instead, so writing the value read
+    // back sets the capped default, not -1.
     std::size_t get_thread_limit() {
         int n;
         check(GRB->getintparam(env, GRB_INT_PAR_THREADS, &n));

@@ -240,6 +240,9 @@ All notable changes to MIP++ are recorded in this file. The format follows
   `cbc_milp::get_constraint_rhs` throws on one, as `clp_lp`'s does, where it
   returned the upper side. The row-bound getters read such rows.
 - **Supported solver releases.**
+  - Gurobi is validated up to 14, where it was up to 13. `gurobi_api::load()`
+    also searches for `libgurobi140`, which it takes over an older Gurobi
+    library in the same directory.
   - HiGHS is validated for 1.14 to 1.16, where it was for 1.8.1 to 1.15,
     and supported partially from 1.7.2. On a partially supported release,
     `compute_iis()` throws `mippp::feature_unavailable_error`, and so does

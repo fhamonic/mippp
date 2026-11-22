@@ -253,8 +253,8 @@ inline dynamic_library load_solver_library(
 //      directory holding any of them wins, as it would for the loader, and
 //      `names` order breaks ties within a directory. Several names cover
 //      solvers renamed across releases (Cbc: libCbc / libCbcSolver) or
-//      several releases one wrapper drives (Gurobi: libgurobi130 /
-//      libgurobi120, newest first).
+//      several releases one wrapper drives (Gurobi: libgurobi140 /
+//      libgurobi130, newest first).
 //
 // Only step 3 is memoized: the directory walk costs milliseconds where
 // reopening a known file costs microseconds, so default-constructing many api

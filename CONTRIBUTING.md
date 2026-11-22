@@ -102,7 +102,7 @@ constructor does once per library (version check, licence initialisation) runs
 once per process.
 
 The names searched for are the backend's `library_names`, newest first: one per
-release where the solver ships its library so (`libgurobi130.so`, `libgurobi120.so`,
+release where the solver ships its library so (`libgurobi140.so`, `libgurobi130.so`,
 …), two where it was renamed (Cbc's `libCbcSolver` and `libCbc`), one otherwise.
 The first directory holding any of them wins, as it would for the loader, and the
 list order only ranks candidates inside one directory — so `LD_LIBRARY_PATH`
@@ -327,7 +327,7 @@ that adapts at runtime to a range of solver releases (probing for entry points
 that appeared or disappeared along the way) and states that range in its api
 class: `library_names`, the library names it opens, `validated_versions`, the
 half-open release ranges it has been driven through the full suite on —
-`{{10}, {14}}` reads "every 10.x.y up to 13.x.y" — and, optionally,
+`{{10}, {15}}` reads "every 10.x.y up to 14.x.y" — and, optionally,
 `supported_versions`, ranges of the same shape that also hold the releases it
 supports partially (see
 [supporting a release partially](#supporting-a-release-partially)). A backend
@@ -372,9 +372,10 @@ skips, the matrix also renders ❌ for:
 
 Skips for a lacking member are counted apart, so they never make a row ⚠️ nor
 raise the number of skips a fully supported row is compared against. For the
-solvers the matrix cannot obtain or license (COPT, MOSEK, Xpress) the ranges rest
-on a maintainer's local full run instead, recorded with its date in the manifest
-`note` shown above the solver's table.
+solvers the matrix cannot obtain or license (COPT, MOSEK, Xpress), and for
+Gurobi 14, which it cannot license, the ranges rest on a maintainer's local full
+run instead, recorded with its date in the manifest `note` shown above the
+solver's table.
 
 ```bash
 make test                    # once: an all-backends binary (see TEST_SOURCE)

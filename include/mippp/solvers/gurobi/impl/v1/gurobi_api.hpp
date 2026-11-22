@@ -343,11 +343,11 @@ public:
     // since Gurobi names them so (10 and 11 lack GRBemptyenvinternal, hence
     // the GRBemptyenv fallback). A release this implementation cannot adapt
     // to gets an impl/v2, not an entry.
-    static constexpr std::array library_names = {"gurobi130", "gurobi120",
-                                                 "gurobi110", "gurobi100"};
+    static constexpr std::array library_names = {
+        "gurobi140", "gurobi130", "gurobi120", "gurobi110", "gurobi100"};
     // the releases driven through the full suite, see solver_version_range
     static constexpr std::array validated_versions = {
-        solver_version_range{{10}, {14}}};
+        solver_version_range{{10}, {15}}};
 
 private:
     explicit gurobi_api(detail::dynamic_library && library)

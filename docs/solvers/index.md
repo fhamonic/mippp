@@ -9,7 +9,7 @@ Each backend lives in `mippp/solvers/<name>/all.hpp` and provides an api class p
 | Solver | Header (`mippp/solvers/…`) | API class | Model classes | Fully supported | Partially supported (what throws) |
 | --- | --- | --- | --- | --- | --- |
 | [HiGHS](https://highs.dev) | `highs/all.hpp` | `highs_api` | `highs_lp`, `highs_milp`, `highs_qp` | 1.14 – 1.16 | 1.7.2 – 1.13 (`compute_iis()`; on 1.7, `add_mip_start()`) |
-| [Gurobi](https://www.gurobi.com) | `gurobi/all.hpp` | `gurobi_api` | `gurobi_lp`, `gurobi_milp` | 10 – 13 | — |
+| [Gurobi](https://www.gurobi.com) | `gurobi/all.hpp` | `gurobi_api` | `gurobi_lp`, `gurobi_milp` | 10 – 14 | — |
 | [CPLEX](https://www.ibm.com/products/ilog-cplex-optimization-studio) | `cplex/all.hpp` | `cplex_api` | `cplex_lp`, `cplex_milp` | 22.1.0 – 22.2.0 | — |
 | [FICO Xpress](https://www.fico.com/en/products/fico-xpress-optimization) | `xpress/all.hpp` | `xpress_api` | `xpress_lp`, `xpress_milp` | 45.1 – 47.1 (local runs) | — |
 | [COPT](https://www.copt.de) | `copt/all.hpp` | `copt_api` | `copt_lp`, `copt_milp` | 7.2 – 8.0 (local runs) | — |
@@ -47,8 +47,8 @@ Change those to `gurobi`/`gurobi_milp` and recompile: the rest of the program is
 
 A binding is one implementation that adapts at runtime to a range of solver releases — probing for entry points that appeared or disappeared along the way — and lives in an implementation namespace, `mippp::gurobi::impl::v1` for Gurobi, which is what `all.hpp` aliases into `mippp` as `gurobi_api`, `gurobi_lp` and `gurobi_milp`. Lists on the api class state what it drives:
 
-- `gurobi_api::library_names` — the library names `gurobi_api::load()` searches for, newest first (`libgurobi130.so`, `libgurobi120.so`, …);
-- `gurobi_api::validated_versions` — the releases it supports fully, where every test of the suite passes. The ranges are half-open (`{{10}, {14}}` is every 10.x.y up to 13.x.y), and each rests on a row of the [compatibility matrix](compatibility.md) or, for the solvers the matrix cannot obtain or license, a maintainer's run recorded in that page's notes;
+- `gurobi_api::library_names` — the library names `gurobi_api::load()` searches for, newest first (`libgurobi140.so`, `libgurobi130.so`, …);
+- `gurobi_api::validated_versions` — the releases it supports fully, where every test of the suite passes. The ranges are half-open (`{{10}, {15}}` is every 10.x.y up to 14.x.y), and each rests on a row of the [compatibility matrix](compatibility.md) or, for the releases the matrix cannot obtain or license, a maintainer's run recorded in that page's notes;
 - `supported_versions`, which only `highs_api` declares for now — a wider list, the releases it supports at all, fully or partially. On a release in `supported_versions` but not in `validated_versions`, models build and solve as on a fully supported one, and the members that release lacks throw `mippp::feature_unavailable_error` when called. The model stays usable afterwards. `highs_api` declares `validated_versions = {{1, 14}, {1, 17}}` and `supported_versions = {{1, 7, 2}, {1, 17}}`: HiGHS is supported fully from 1.14 to 1.16 and partially from 1.7.2 to 1.13, where the member that throws is `compute_iis()` of `highs_lp` and `highs_qp`, see [Native IIS on HiGHS](#limitation-highs-iis), and on 1.7 also `add_mip_start()` of `highs_milp`, whose entry point that release does not export. A backend that declares no `supported_versions` supports exactly its `validated_versions`.
 
 Once a library is loaded, the backend reads the release it reports and classifies it:
@@ -63,7 +63,7 @@ Every api class tells how far it supports a release through its static `support_
 
 To load one particular release, pin its file with `MIPPP_GUROBI_LIBRARY` or an explicit path.
 
-A new solver release the implementation drives in full is a matrix run and a bump of the validated range (plus a new library name where the solver ships one per release), and one it drives with members missing, each throwing `feature_unavailable_error`, a bump of `supported_versions`. A release it can neither drive nor partially support gets `impl::v2`, and the `mippp` aliases move to it while `impl::v1` stays available unchanged.
+A new solver release the implementation drives in full is a matrix run, or a maintainer's run recorded in the matrix page's notes, and a bump of the validated range (plus a new library name where the solver ships one per release), and one it drives with members missing, each throwing `feature_unavailable_error`, a bump of `supported_versions`. A release it can neither drive nor partially support gets `impl::v2`, and the `mippp` aliases move to it while `impl::v1` stays available unchanged.
 
 To choose the solver at *runtime* — for a `--solver` command-line flag, say — write the model-building code once as a template over the backend and dispatch on the flag; that pattern, and the capability checks that go with it, are the subject of [Writing solver-generic code](generic-code.md).
 
@@ -75,7 +75,7 @@ Each backend has an api object, `gurobi_api` say, holding the C entry points the
 
 1. an explicit path passed to `load` — `gurobi_milp model(gurobi_api::load("/opt/gurobi1201/linux64/lib/libgurobi120.so"));`
 2. the `MIPPP_<SOLVER>_LIBRARY` environment variable, holding the full path of the exact file to load;
-3. a search of the dynamic loader's directories (`LD_LIBRARY_PATH` on Linux, `DYLD_LIBRARY_PATH` on macOS, `PATH` on Windows, then the system library directories) for the conventional names, accepting version-suffixed sonames (`libhighs.so.1.10.0`) when the plain name is absent. The first directory holding any of the names wins, as it would for the loader; when a binding drives several releases (`libgurobi130.so`, `libgurobi120.so`, …) and one directory holds more than one of them, the newest is taken.
+3. a search of the dynamic loader's directories (`LD_LIBRARY_PATH` on Linux, `DYLD_LIBRARY_PATH` on macOS, `PATH` on Windows, then the system library directories) for the conventional names, accepting version-suffixed sonames (`libhighs.so.1.10.0`) when the plain name is absent. The first directory holding any of the names wins, as it would for the loader; when a binding drives several releases (`libgurobi140.so`, `libgurobi130.so`, …) and one directory holds more than one of them, the newest is taken.
 
 An api object is one loaded library file: `library_path()` returns it and `library_version()` the release it reports (empty for a library whose C API has no version call, such as SoPlex, or reporting something that is not a number, such as a Cbc `devel` build), and `gurobi_api::support_of(api.library_version())` how far the binding supports that release, see [the releases it supports](#one-implementation-per-solver-and-the-releases-it-supports). `load` returns the same object whenever it resolves to the same file, and that object lives for the rest of the process: every model of a backend shares one table of entry points, and `model.native_api()` is a reference that cannot dangle. Two explicit paths naming two different files give two independent api objects, each with its own global state, so two versions of the same solver can serve two models in one process. The directory search of step 3 is memoized per solver for the life of the process, so default-constructing many models is cheap; explicit paths and the environment variable are never cached.
 

@@ -29,7 +29,8 @@ extending that system without breaking its invariants.
   of the compatibility matrix) and, when some releases are supported only
   partially, a wider `supported_versions` (backed by ☑️ rows), and its
   constructor ends with `check_library_version(...)`. A new vendor release
-  the implementation still drives extends those lists after a matrix run;
+  the implementation still drives extends those lists after a matrix run
+  (or a maintainer's run recorded in the manifest `note`);
   only a release it can neither drive nor support partially gets a new
   `impl/v2/` tree, and the `mippp` aliases move to it.
 - A member a supported release lacks (an entry point it does not export, a
